@@ -1,0 +1,4 @@
+/* Tailwind 的输入文件：生成 css/tailwind.css 时使用，网站本身不加载它 */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

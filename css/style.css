@@ -1,0 +1,544 @@
+/* ============================================================
+   Little Days · 自定义样式
+   Tailwind 负责大部分样式，这里只放：
+   1) 重复使用的组件类（用 @apply 不方便，因为 Play CDN 不处理外部 CSS）
+   2) Tailwind 不方便写的背景纹理
+   ============================================================ */
+
+/* ---------- 顶栏的圆形图标按钮 ---------- */
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  color: #6f685f;
+  transition: background-color .15s, color .15s;
+}
+.icon-btn:hover { background: #f1f7f2; color: #45734f; }
+
+/* 没有可撤销/重做的操作时，按钮变淡且不可点 */
+.icon-btn:disabled { opacity: .35; cursor: default; background: transparent !important; }
+
+/* 属性面板里“图层”一排小按钮 */
+.tool-btn {
+  flex: 1;
+  border-radius: 8px;
+  border: 1px solid #dcebdf;
+  padding: 6px 2px;
+  font-size: 12px;
+}
+.tool-btn:hover:not(:disabled) { background: #f1f7f2; }
+.tool-btn:disabled { opacity: .4; cursor: default; }
+
+/* ---------- 侧边栏分区 ---------- */
+.side-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 16px;
+  border-bottom: 1px dashed #dcebdf;
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.side-head h2 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: #6f685f;
+}
+
+/* 小号胶囊按钮，例如“＋ 新建” */
+.chip-btn {
+  border-radius: 9999px;
+  background: #dcebdf;
+  color: #45734f;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+}
+.chip-btn:hover { background: #a9cdb1; }
+
+/* ---------- 手账列表条目 ----------
+   每一行 = 打开按钮（标题 + 日期）+ 两个小操作按钮（重命名、删除）
+   操作按钮平时隐藏，鼠标悬停、键盘聚焦或当前选中时出现 */
+.journal-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 10px;
+  padding-right: 4px;
+}
+.journal-row:hover { background: #f1f7f2; }
+.journal-row.is-active { background: #dcebdf; color: #2f4d36; }
+
+.journal-open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 6px 8px 10px;
+  font-size: 14px;
+  text-align: left;
+  color: inherit;
+}
+.journal-row.is-active .journal-open { font-weight: 600; }
+.journal-open time { flex-shrink: 0; font-size: 11px; color: #9a938a; font-weight: 400; font-variant-numeric: tabular-nums; }
+
+.row-action {
+  display: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  color: #6f685f;
+}
+.row-action:hover { background: rgba(255, 255, 255, .8); color: #2f2b27; }
+.row-action.danger:hover { color: #c4553f; }
+
+.journal-row:hover .row-action,
+.journal-row:focus-within .row-action,
+.journal-row.is-active .row-action { display: grid; }
+/* 触屏没有悬停，始终显示操作按钮 */
+@media (hover: none) { .row-action { display: grid; } }
+
+/* 列表里重命名时出现的输入框 */
+.journal-rename {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid #6fa57b;
+  background: #fff;
+  padding: 7px 10px;
+  font-size: 14px;
+  color: inherit;
+  outline: none;
+}
+
+/* ---------- 贴纸素材库按钮 ---------- */
+.sticker-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px 4px;
+  border-radius: 14px;
+  border: 1px solid #dcebdf;
+  background: #fbf8f3;
+  font-size: 12px;
+  color: #6f685f;
+  transition: transform .15s, border-color .15s;
+}
+.sticker-btn img { width: 100%; max-width: 42px; aspect-ratio: 1; pointer-events: none; }
+.sticker-btn span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.sticker-btn:hover { transform: translateY(-2px) rotate(-3deg); border-color: #a9cdb1; }
+.sticker-btn:active { transform: scale(.96); }
+
+@media (prefers-reduced-motion: reduce) { .sticker-btn { transition: none; } }
+
+/* ---------- 画布外围的“桌面”：淡淡的点阵 ---------- */
+.desk {
+  background-image: radial-gradient(circle, rgba(111, 165, 123, .18) 1px, transparent 1.4px);
+  background-size: 22px 22px;
+}
+
+/* ---------- 手账纸 ----------
+   纸张的底色、横线、图片都画在 #bgCanvas 上（见 app.js 第 42–46 段）。
+   深色模式下纸张仍是浅色，只把亮度压低一点，不刺眼：
+   墨水颜色在深色纸上会看不清，而且和导出的图片保持一致（所见即所得） */
+
+/* 从素材库拖贴纸到纸上时，纸张出现虚线框提示“可以放在这里” */
+.journal-page.is-drop-target { outline: 3px dashed #6fa57b; outline-offset: 6px; }
+
+/* ---------- 贴纸分类标签 ---------- */
+.cat-tab {
+  border-radius: 9999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: #6f685f;
+  background: #f1f7f2;
+}
+.cat-tab:hover { background: #dcebdf; }
+.cat-tab[aria-selected="true"] { background: #6fa57b; color: #fff; font-weight: 600; }
+
+/* ---------- 纸张背景缩略图 ---------- */
+.bg-thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+  font-size: 11px;
+  color: #6f685f;
+}
+.bg-thumb canvas,
+.bg-thumb img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 794 / 1123;
+  object-fit: cover;
+  border-radius: 6px;
+  border: 2px solid #e6efe8;
+}
+.bg-thumb:hover canvas, .bg-thumb:hover img { border-color: #a9cdb1; }
+.bg-thumb[aria-pressed="true"] canvas,
+.bg-thumb[aria-pressed="true"] img { border-color: #6fa57b; }
+.bg-thumb[aria-pressed="true"] { color: #2f4d36; font-weight: 600; }
+.bg-thumb span { text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 上传图片右上角的删除按钮：悬停时出现，触屏上一直显示 */
+.bg-del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #fff;
+  color: #c4553f;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .25);
+}
+.bg-upload:hover .bg-del, .bg-upload:focus-within .bg-del { display: block; }
+@media (hover: none) { .bg-del { display: block; } }
+
+#stampPreview img { display: block; width: 100%; height: 100%; }
+/* 印章预览放在浅色纸纹上，透明（无底色）的样式也看得清 */
+.stamp-preview {
+  border-radius: 12px;
+  padding: 4px;
+  background: #fbf8f3 radial-gradient(circle, rgba(111, 100, 90, .14) 1px, transparent 1.3px) 0 0 / 10px 10px;
+}
+
+/* 印章样式缩略图 */
+.stamp-style {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 2px 4px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background: #fbf8f3;
+  font-size: 11px;
+  color: #6f685f;
+}
+.stamp-style img { width: 100%; max-width: 54px; aspect-ratio: 1; }
+.stamp-style:hover { border-color: #dcebdf; }
+.stamp-style[aria-pressed="true"] { border-color: #6fa57b; color: #2f4d36; font-weight: 600; }
+
+/* 开关小胶囊：底色 / 线稿图标 / 做旧 */
+.opt-chip {
+  border-radius: 9999px;
+  border: 1px solid #dcebdf;
+  padding: 3px 10px 3px 8px;
+  font-size: 12px;
+  color: #6f685f;
+  background: #fff;
+}
+.opt-chip::before { content: '○ '; }
+.opt-chip[aria-pressed="true"] { border-color: #6fa57b; background: #f1f7f2; color: #2f4d36; font-weight: 600; }
+.opt-chip[aria-pressed="true"]::before { content: '● '; color: #6fa57b; }
+
+/* ============================================================
+   第 2 步：画布元素（文字块）
+   ============================================================ */
+.el {
+  position: absolute;
+  cursor: move;
+  touch-action: none;           /* 拖动时不触发页面滚动 */
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: 6px;
+}
+/* 选中框、拖柄、工具条都乘以 --inv（= 1 / 缩放比例），放大缩小画布时在屏幕上大小不变 */
+.el:hover { outline: calc(1px * var(--inv, 1)) dashed rgba(111, 165, 123, .6); outline-offset: calc(4px * var(--inv, 1)); }
+.el.is-selected { outline: calc(2px * var(--inv, 1)) dashed #6fa57b; outline-offset: calc(4px * var(--inv, 1)); }
+.el.is-locked.is-selected { outline-color: #b07a2a; outline-style: solid; }
+
+/* 文字块和编辑框共用的排版，保证编辑前后位置、换行完全一致 */
+.el-text,
+.el-editor {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  line-height: 1.35;
+  padding: 4px 6px;
+  min-height: calc(1.35em + 8px);
+}
+.el-text:empty::before { content: 'Write something…'; opacity: .35; }
+
+.el-editor {
+  position: absolute;
+  margin: 0;
+  border: 2px solid #6fa57b;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .65);
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  box-sizing: border-box;
+}
+
+/* ---------- 拖柄 ----------
+   文字块：右边缘的长条拖柄，调宽度
+   贴纸 / 印章：四个角的方块拖柄（等比缩放，以中心为基准）+ 顶部的圆形旋转拖柄 */
+.handle {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  touch-action: none;
+  background: #fff;
+  border: calc(2px * var(--inv, 1)) solid #6fa57b;
+  box-shadow: 0 calc(1px * var(--inv, 1)) calc(3px * var(--inv, 1)) rgba(0, 0, 0, .2);
+}
+.resize-e {
+  top: 50%;
+  right: calc(-4px - 8px * var(--inv, 1));
+  width: calc(12px * var(--inv, 1));
+  height: calc(34px * var(--inv, 1));
+  margin-top: calc(-17px * var(--inv, 1));
+  border-radius: calc(6px * var(--inv, 1));
+  background: #6fa57b;
+  border-color: #fff;
+  cursor: ew-resize;
+}
+.h-scale {
+  width: calc(14px * var(--inv, 1));
+  height: calc(14px * var(--inv, 1));
+  border-radius: calc(3px * var(--inv, 1));
+}
+.h-nw { left: calc(-4px - 7px * var(--inv, 1)); top: calc(-4px - 7px * var(--inv, 1)); cursor: nwse-resize; }
+.h-ne { right: calc(-4px - 7px * var(--inv, 1)); top: calc(-4px - 7px * var(--inv, 1)); cursor: nesw-resize; }
+.h-sw { left: calc(-4px - 7px * var(--inv, 1)); bottom: calc(-4px - 7px * var(--inv, 1)); cursor: nesw-resize; }
+.h-se { right: calc(-4px - 7px * var(--inv, 1)); bottom: calc(-4px - 7px * var(--inv, 1)); cursor: nwse-resize; }
+.h-scale:hover { background: #dcebdf; }
+.h-rotate {
+  left: 50%;
+  top: calc(-4px - 40px * var(--inv, 1));
+  width: calc(22px * var(--inv, 1));
+  height: calc(22px * var(--inv, 1));
+  margin-left: calc(-11px * var(--inv, 1));
+  border-radius: 9999px;
+  border-color: #fff;
+  background: #6fa57b url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12a8 8 0 1 1-2.3-5.6'/%3E%3Cpath d='M20 4v5h-5'/%3E%3C/svg%3E") center / 62% no-repeat;
+  cursor: grab;
+}
+.h-rotate:active { cursor: grabbing; }
+/* 旋转拖柄和元素之间的连线 */
+.h-rotate::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: calc(2px * var(--inv, 1));
+  height: calc(14px * var(--inv, 1));
+  margin-left: calc(-1px * var(--inv, 1));
+  background: #6fa57b;
+}
+
+/* ---------- 浮动工具条 ----------
+   放在纸面里，用 scale(var(--inv)) 抵消画布缩放，所以在屏幕上始终一样大 */
+.el-toolbar {
+  position: absolute;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 24px -8px rgba(40, 50, 40, .35), 0 0 0 1px rgba(0, 0, 0, .06);
+  white-space: nowrap;
+  transform: translate(-50%, -100%) scale(var(--inv, 1));
+  transform-origin: 50% 100%;
+}
+.el-toolbar[data-place="below"] { transform: translate(-50%, 0) scale(var(--inv, 1)); transform-origin: 50% 0; }
+.journal-page.is-transforming .el-toolbar { visibility: hidden; }
+.tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 8px;
+  color: #4a443e;
+  font-size: 12px;
+  font-weight: 700;
+}
+.tb-btn svg { width: 17px; height: 17px; }
+.tb-btn:hover:not(:disabled) { background: #f1f7f2; color: #2f4d36; }
+.tb-btn:disabled { opacity: .3; cursor: default; }
+.tb-btn[aria-pressed="true"] { background: #f8ecd4; color: #8a5a17; }
+.tb-btn.danger:hover:not(:disabled) { background: #fde6dc; color: #c4553f; }
+.tb-sep { width: 1px; height: 18px; margin: 0 3px; background: #e6e1d8; }
+
+/* 底部缩放按钮 */
+.zoom-btn {
+  min-width: 28px;
+  height: 26px;
+  border-radius: 7px;
+  color: #4a443e;
+  font-size: 13px;
+}
+.zoom-btn:hover { background: #f1f7f2; }
+
+/* ---------- 第 3 步：画布上的贴纸 ---------- */
+.el-sticker { transform-origin: center; }
+.el-sticker img { display: block; width: 100%; height: 100%; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+
+/* 属性面板里的小组件 */
+.field-label { font-size: 12px; color: #6f685f; display: flex; justify-content: space-between; }
+
+.field-label output { font-variant-numeric: tabular-nums; color: inherit; }
+.ink-swatch { width: 26px; height: 26px; border-radius: 9999px; border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.ink-swatch[aria-pressed="true"] { border-color: #6fa57b; box-shadow: inset 0 0 0 2px #fff; }
+.seg-btn { flex: 1; border-radius: 8px; padding: 6px 4px; font-size: 14px; }
+.seg-btn[aria-pressed="true"] { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); color: #45734f; }
+
+input[type="range"] { accent-color: #6fa57b; }
+
+/* 窄屏：属性面板变成底部抽屉，只在选中元素时出现 */
+@media (max-width: 1279.98px) {
+  #inspector {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    width: auto;
+    max-height: 52vh;
+    border-left: 0;
+    border-top: 1px solid #dcebdf;
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -12px 30px -12px rgba(60, 50, 35, .3);
+    display: none;
+  }
+  body.has-selection #inspector { display: flex; }
+
+  #addTextSide { display: none; }
+}
+
+/* ---------- 第 6 步：小工具 ---------- */
+.tool { border-radius: 14px; background: #f7faf7; border: 1px solid #e6efe8; }
+
+.tool summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.tool summary::-webkit-details-marker { display: none; }
+/* 右侧的折叠箭头 */
+.tool summary::after {
+  content: '';
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  opacity: .4;
+  transition: transform .15s;
+}
+.tool[open] summary::after { transform: rotate(-135deg); }
+.tool-sub { margin-left: auto; font-size: 12px; font-weight: 400; color: #6f685f; }
+/* 标题行里已经有靠右的说明文字时，箭头紧跟在它后面 */
+.tool summary:has(.tool-sub)::after { margin-left: 0; }
+
+.tool-body { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
+
+.mood-btn, .weather-btn {
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: #fff;
+  font-size: 12px;
+}
+.mood-btn { display: flex; align-items: center; gap: 6px; padding: 5px 8px; }
+.weather-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 4px; font-size: 11px; color: #6f685f; }
+.weather-btn img { width: 24px; height: 24px; }
+.mood-btn img { flex-shrink: 0; }
+.mood-btn[aria-pressed="true"], .weather-btn[aria-pressed="true"] { border-color: #6fa57b; color: #2f4d36; font-weight: 600; }
+
+.mood-dot { width: 10px; height: 10px; flex-shrink: 0; border-radius: 9999px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+.mood-dot.is-empty { background: transparent; box-shadow: inset 0 0 0 1.5px #c9c2b8; }
+
+/* ---------- 第 5 步：打印 ----------
+   打印时隐藏整个应用，只留导出的那张图，按 A4 无边距铺满 */
+#printImage { display: none; }
+@media print {
+  @page { size: A4 portrait; margin: 0; }
+  html, body { background: #fff !important; height: auto !important; }
+  body > *:not(#printImage) { display: none !important; }
+  #printImage { display: block !important; width: 210mm; height: 297mm; object-fit: contain; }
+}
+
+/* 键盘操作时的焦点框 */
+:focus-visible { outline: 2px solid #6fa57b; outline-offset: 2px; }
+
+/* hidden 属性必须真的隐藏（否则会被 Tailwind 的 flex 等类覆盖） */
+[hidden] { display: none !important; }
+
+/* 侧边栏打开（只在手机/平板生效，桌面侧边栏常驻） */
+@media (max-width: 1023.98px) {
+  body.sidebar-open #sidebar { transform: translateX(0); }
+  body.sidebar-open #sidebarMask { display: block; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #sidebar { transition: none; }
+}
+
+/* ---------- 旋转：拖动时显示的角度提示 + 更好抓的旋转拖柄 ---------- */
+.rot-badge {
+  position: fixed;
+  z-index: 60;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  border-radius: 9999px;
+  background: #2f2b27;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+/* 旋转拖柄看起来不变，但可点击的范围扩大一圈，更容易抓住 */
+.h-rotate::before {
+  content: '';
+  position: absolute;
+  inset: calc(-9px * var(--inv, 1));
+  border-radius: 9999px;
+}
+
+/* ---------- 四个角外侧的旋转感应区 ----------
+   看不见，比缩放方块更靠外；鼠标移上去显示“旋转箭头”光标，按住拖动即可旋转 */
+.h-rotzone {
+  width: calc(26px * var(--inv, 1));
+  height: calc(26px * var(--inv, 1));
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  z-index: 1;                       /* 在缩放方块下面：方块优先 */
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12a7 7 0 1 1-2-4.9' stroke='%23fff' stroke-width='4.5'/%3E%3Cpath d='M19 4v4.5h-4.5' stroke='%23fff' stroke-width='4.5'/%3E%3Cpath d='M19 12a7 7 0 1 1-2-4.9' stroke='%232f2b27' stroke-width='2'/%3E%3Cpath d='M19 4v4.5h-4.5' stroke='%232f2b27' stroke-width='2'/%3E%3C/g%3E%3C/svg%3E") 12 12, grab;
+}
+.h-rz-nw { left: calc(-4px - 26px * var(--inv, 1)); top: calc(-4px - 26px * var(--inv, 1)); }
+.h-rz-ne { right: calc(-4px - 26px * var(--inv, 1)); top: calc(-4px - 26px * var(--inv, 1)); }
+.h-rz-sw { left: calc(-4px - 26px * var(--inv, 1)); bottom: calc(-4px - 26px * var(--inv, 1)); }
+.h-rz-se { right: calc(-4px - 26px * var(--inv, 1)); bottom: calc(-4px - 26px * var(--inv, 1)); }

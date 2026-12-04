@@ -973,7 +973,9 @@ function buildRotateControl(item, update) {
   const box = document.createElement('div');
   box.className = 'flex flex-col gap-2';
   box.innerHTML = `
-    <span class="field-label items-center">角度
+    <span class="field-label items-center">
+      <span class="flex items-center gap-1.5">角度
+        <button type="button" class="help-btn" aria-expanded="false" aria-label="怎么旋转" title="怎么旋转">?</button></span>
       <span class="flex items-center gap-1">
         <input id="insRotNum" type="number" min="-180" max="180" step="1" aria-label="角度（度）"
           class="w-14 rounded-md border border-mint-100 bg-white px-1.5 py-0.5 text-right text-xs tabular-nums">°
@@ -987,7 +989,13 @@ function buildRotateControl(item, update) {
       <button type="button" class="tool-btn" data-rot="1" title="顺时针转 1°（]）">↻1°</button>
       <button type="button" class="tool-btn" data-rot="15" title="顺时针转 15°（Shift + ]）">↻15°</button>
     </div>
-    <p class="text-[11px] leading-relaxed text-ink-soft">鼠标：拖顶部圆点，或拖四个角的外侧旋转（Shift 每次 15°）；鼠标停在元素上滚动滚轮也能转。键盘 [ ] 微调。</p>`;
+    <p class="rot-help" hidden>拖顶部圆点，或拖四个角的外侧旋转（按住 Shift 每次 15°）；鼠标停在元素上滚动滚轮也能转；键盘 [ ] 微调。</p>`;
+  const helpBtn = box.querySelector('.help-btn');
+  helpBtn.addEventListener('click', () => {
+    const p = box.querySelector('.rot-help');
+    p.hidden = !p.hidden;
+    helpBtn.setAttribute('aria-expanded', String(!p.hidden));
+  });
   const slider = box.querySelector('#insRot');
   const num = box.querySelector('#insRotNum');
   const show = () => { slider.value = item.rot || 0; num.value = item.rot || 0; };
@@ -1019,6 +1027,19 @@ function renderInspector() {
   }
   if (item.type === 'text') buildTextInspector(item);
   if (item.type === 'sticker' || item.type === 'stamp') buildStickerInspector(item);
+  inspectorBody.classList.toggle('is-locked', !!item.locked);
+  if (item.locked) {
+    const bar = document.createElement('div');
+    bar.className = 'lock-banner';
+    bar.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      <span>已固定，不能移动、缩放或修改</span>`;
+    const unlock = document.createElement('button');
+    unlock.type = 'button';
+    unlock.textContent = '解除';
+    unlock.addEventListener('click', () => elementAction('lock', item.id));
+    bar.appendChild(unlock);
+    inspectorBody.prepend(bar);
+  }
 }
 
 function buildTextInspector(item) {
@@ -1508,6 +1529,11 @@ for (const s of [...(window.INS_STYLES?.stickers || []), ...(window.INS_MIX?.sti
   STICKERS[s.kind] = { kind: s.kind, cat: s.cat, label: s.label, en: s.en, svg: rasterSvg(s.src, 400, 400), set: s.set };
 }
 const INS_STYLE_NAMES = { korean: '韩系蜡笔', vintage: '复古拼贴', watercolor: '莫兰迪水彩', line: '黑白线稿' };
+// 每种风格的代表色（风格按钮上的小圆点）
+const STYLE_DOTS = {
+  ins: '#dcc6a4', korean: '#f4a6c0', vintage: '#b5553a', watercolor: '#9fb5a8', line: '#2f2b27',
+  all: 'conic-gradient(#dcc6a4 0 20%, #f4a6c0 0 40%, #b5553a 0 60%, #9fb5a8 0 80%, #2f2b27 0)',
+};
 const aiIcon = (type, key) => (STICKERS[`ai-icon-${type}-${key}`] ? `ai-icon-${type}-${key}` : null);
 
 // 素材风格：默认只看 ins 奶油风，也可以切到扁平、线条或全部
@@ -1583,14 +1609,16 @@ function renderStickerLibrary() {
   setBox.innerHTML = '';
   setBox.hidden = Object.keys(STICKER_SETS).length < 2;
   setBox.classList.add('flex-wrap');                 // 风格多时自动换行，不挤出侧边栏
-  if (Object.keys(STICKER_SETS).length > 3) setBox.classList.remove('bg-mint-50', 'p-1', 'rounded-xl');
+
   for (const [key, label] of Object.entries(STICKER_SETS)) {
     const b = document.createElement('button');
     b.type = 'button';
-    // 风格多时改用和分类一样的标签样式，会自动换行，文字不会被挤成两行
-    const many = Object.keys(STICKER_SETS).length > 3;
-    b.className = many ? 'cat-tab' : 'seg-btn text-xs';
-    b.textContent = label;
+    // 风格按钮：前面带一个代表色小圆点，和下面的分类标签区分开
+    b.className = 'style-pill';
+    const dot = document.createElement('span');
+    dot.className = 'style-dot';
+    dot.style.background = STYLE_DOTS[key] || '#c9c2b8';
+    b.append(dot, label);
     b.setAttribute('aria-pressed', String(stickerSet === key));
     b.setAttribute('aria-selected', String(stickerSet === key));
     b.addEventListener('click', () => { stickerSet = key; renderStickerLibrary(); });
@@ -1603,7 +1631,7 @@ function renderStickerLibrary() {
   for (const [kind, s] of list) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'sticker-btn';
+    btn.className = 'sticker-btn' + (s.cat === 'tape' || /washi|divider/.test(kind) ? ' is-wide' : '');
     btn.draggable = true;
     btn.title = `${s.label}：点击添加，或拖到纸上`;
     btn.setAttribute('aria-label', `添加贴纸：${s.label}`);
@@ -1689,7 +1717,7 @@ function addSticker(kind, cx, cy) {
 function buildStickerInspector(item) {
   inspectorBody.innerHTML = `
     <div class="flex items-center gap-3">
-      <div id="insStickerPreview" class="h-14 w-14 shrink-0 rounded-xl bg-paper p-1"></div>
+      <div id="insStickerPreview" class="h-20 w-20 shrink-0 rounded-2xl bg-paper p-1.5"></div>
       <div class="min-w-0 flex-1">
         <p id="insStickerName" class="truncate text-sm font-medium"></p>
         <p class="text-xs text-ink-soft">拖动移动 · 拖四个角缩放 · 拖顶部圆点旋转</p>
@@ -1961,14 +1989,14 @@ function duplicate(id) {
 }
 
 // 文字块和贴纸的属性面板底部都会加上这一组按钮
-function appendArrangeControls(item) {
+function appendArrangeControls(item) {   // 外框带 arrange-box：固定后这块仍可操作
   const arr = current().elements;
   const i = arr.findIndex((e) => e.id === item.id);
   const isTop = i === arr.length - 1;
   const isBottom = i === 0;
 
   const box = document.createElement('div');
-  box.className = 'flex flex-col gap-2';
+  box.className = 'arrange-box flex flex-col gap-2';
   box.innerHTML = `
     <span class="field-label">图层 <output>${isTop ? '最上层' : isBottom ? '最下层' : `第 ${i + 1} 层`} · 共 ${arr.length} 层</output></span>
     <div class="flex gap-1">
@@ -2101,7 +2129,10 @@ async function renderPageToCanvas(R) {
   const { bg, img: bgImg } = await resolveBg(j);
   drawBackground(ctx, bg, bgImg);
 
-  // ② 标题：位置从页面上的输入框读出来
+  // ② 元素先画，③ 标题和日期最后画：页面上页眉浮在贴纸上面，导出保持一致
+  await drawElementsForExport(ctx, j, R);
+
+  // ③ 标题：位置从页面上的输入框读出来
   const t = pageRect(titleInput);
   ctx.save();
   ctx.beginPath();
@@ -2112,15 +2143,23 @@ async function renderPageToCanvas(R) {
   ctx.fillText(j.title || DEFAULT_TITLE, t.x + 4, baselineIn(ctx, t.y, t.h));
   ctx.restore();
 
-  // ③ 日期（字间距 0.2em）
+  // ④ 日期（字间距 0.2em）：先画奶油色圆角小底，和页面上的样式一致
   const d = pageRect(pageDate);
+  ctx.fillStyle = 'rgba(251, 248, 243, .88)';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(d.x, d.y, d.w, d.h, d.h / 2); else ctx.rect(d.x, d.y, d.w, d.h);
+  ctx.fill();
+  const ds = getComputedStyle(pageDate);
   ctx.font = '14px "DM Sans", "PingFang SC", sans-serif';
   ctx.fillStyle = PAPER.soft;
   if ('letterSpacing' in ctx) ctx.letterSpacing = '2.8px';
-  ctx.fillText(pageDate.textContent, d.x, baselineIn(ctx, d.y, d.h));
+  ctx.fillText(pageDate.textContent, d.x + parseFloat(ds.paddingLeft || 0), baselineIn(ctx, d.y, d.h));
   if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+  return canvas;
+}
 
-  // ④ 元素：按图层顺序从下往上画
+// 按图层顺序从下往上画贴纸、印章和文字块
+async function drawElementsForExport(ctx, j, R) {
   for (const it of j.elements) {
     const info = it.type !== 'text' ? stickerInfo(it) : null;   // 贴纸或印章
     if (info) {
@@ -2152,7 +2191,6 @@ async function renderPageToCanvas(R) {
       ctx.restore();
     }
   }
-  return canvas;
 }
 
 /* ---------- 35. 导出弹窗 ---------- */
@@ -3112,7 +3150,7 @@ function renderBgPanel() {
     c.style.aspectRatio = `${PAGE_W} / ${PAGE_H}`;
     const cx = c.getContext('2d');
     // 图案缩小到 1/10 会淡得看不见，缩略图只截取左上角放大 2.5 倍，让纹理看得清
-    const zoomThumb = p.pattern ? 2.5 : 1;
+    const zoomThumb = p.pattern || p.group === 'paper' ? 2.5 : 1;   // 本子、图案缩小后太淡，只截左上角放大
     cx.scale((80 / PAGE_W) * zoomThumb, (c.height / PAGE_H) * zoomThumb);
     drawBackground(cx, { type: 'preset', preset: key });
     if (p.pattern || p.load) {                      // 图案、插画加载完再补画一次
@@ -3421,6 +3459,19 @@ elToolbar.addEventListener('click', (e) => {
 $('#addTextTop').addEventListener('click', () => addText());
 $('#addTextSide').addEventListener('click', () => addText());
 $('#inspectorClose').addEventListener('click', () => select(null));
+
+/* ---------- 49. 界面美化：侧边栏标签、文字按钮 ----------
+   侧边栏分成 贴纸 / 画布 / 工具 / 手账 四个标签，一次只显示一块；记住上次停在哪个标签。 */
+const SIDE_TAB_KEY = 'littledays.sidetab';
+function setSideTab(tab) {
+  document.querySelectorAll('#sideTabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+  document.querySelectorAll('#sidebar [data-panel]').forEach((s) => { s.hidden = s.dataset.panel !== tab; });
+  $('#sidebar').scrollTop = 0;
+  try { localStorage.setItem(SIDE_TAB_KEY, tab); } catch (e) { /* 存不了也没关系 */ }
+}
+document.querySelectorAll('#sideTabs [data-tab]').forEach((b) => b.addEventListener('click', () => setSideTab(b.dataset.tab)));
+setSideTab((() => { try { return localStorage.getItem(SIDE_TAB_KEY); } catch (e) { return null; } })() || 'stickers');
+$('#addTextMini').addEventListener('click', () => addText());
 
 /* ---------- 启动（放在最后：上面所有函数和常量都准备好之后再渲染） ---------- */
 appReady = true;

@@ -542,3 +542,108 @@ input[type="range"] { accent-color: #6fa57b; }
 .h-rz-ne { right: calc(-4px - 26px * var(--inv, 1)); top: calc(-4px - 26px * var(--inv, 1)); }
 .h-rz-sw { left: calc(-4px - 26px * var(--inv, 1)); bottom: calc(-4px - 26px * var(--inv, 1)); }
 .h-rz-se { right: calc(-4px - 26px * var(--inv, 1)); bottom: calc(-4px - 26px * var(--inv, 1)); }
+
+/* ============================================================
+   界面美化（第二轮）
+   ============================================================ */
+
+/* ① 侧边栏顶部的标签：贴纸 / 画布 / 工具 / 手账，滚动时一直贴在顶部 */
+.side-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, .96);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid #e6efe8;
+}
+.side-tabs button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 0 6px;
+  border-radius: 12px;
+  font-size: 12px;
+  color: #6f685f;
+  transition: background .15s, color .15s;
+}
+.side-tabs svg { width: 20px; height: 20px; }
+.side-tabs button:hover { background: #f1f7f2; color: #45734f; }
+.side-tabs button[aria-selected="true"] { background: #dcebdf; color: #2f4d36; font-weight: 700; }
+/* 标签页模式下侧边栏自己滚动，里面的格子不再套一层滚动条 */
+#sidebar #stickerGrid, #sidebar #bgGrid { max-height: none; overflow: visible; }
+#sidebar .side-section { border-bottom: 0; }
+
+/* ② 风格 / 分类：各自一行，前面有小标题 */
+.lib-row { display: flex; align-items: flex-start; gap: 8px; }
+.lib-label { flex-shrink: 0; width: 26px; padding-top: 6px; font-size: 11px; font-weight: 700; color: #9a938a; letter-spacing: .05em; }
+.lib-row > div { min-width: 0; flex: 1; }
+.style-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 7px;
+  border-radius: 9999px;
+  border: 1px solid #e6dccb;
+  background: #fff;
+  font-size: 12px;
+  color: #4a443e;
+  transition: border-color .15s, background .15s;
+}
+.style-pill:hover { border-color: #c9b99f; }
+.style-pill[aria-pressed="true"] { border-color: #6fa57b; background: #f1f7f2; color: #2f4d36; font-weight: 700; box-shadow: 0 0 0 1px #6fa57b inset; }
+.style-dot { width: 11px; height: 11px; border-radius: 9999px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); flex-shrink: 0; }
+
+/* ④ 属性面板：选中元素时，大的“添加文字块”收起，只留标题旁的小按钮 */
+#addTextMini { display: none; }
+body.has-selection #addTextMini { display: inline-flex; }
+body.has-selection #addTextSide { display: none; }
+
+/* ⑤ 胶带、分隔线：缩略图占两格，横向铺满，看得清花纹 */
+.sticker-btn.is-wide { grid-column: span 2; }
+.sticker-btn.is-wide img { max-width: none; width: 100%; height: 42px; aspect-ratio: auto; object-fit: cover; }
+
+/* ⑥ 旋转说明：默认收起，点 ? 才显示 */
+.help-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  border: 1px solid #c9c2b8;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: #8a8279;
+}
+.help-btn:hover, .help-btn[aria-expanded="true"] { border-color: #6fa57b; color: #45734f; background: #f1f7f2; }
+.rot-help { margin: 0; padding: 8px 10px; border-radius: 10px; background: #f7f4ee; font-size: 11px; line-height: 1.6; color: #6f685f; }
+
+/* ⑦ 已固定：顶部提示条，下面的控件整体变淡（图层区仍可操作，里面有“解除固定”） */
+.lock-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: #fbf3e4;
+  border: 1px solid #f0dfc0;
+  font-size: 12px;
+  color: #7a5a2a;
+}
+.lock-banner svg { width: 16px; height: 16px; flex-shrink: 0; }
+.lock-banner span { flex: 1; }
+.lock-banner button { padding: 3px 10px; border-radius: 9999px; background: #fff; border: 1px solid #e7cf9f; font-weight: 700; color: #7a5a2a; }
+.lock-banner button:hover { background: #fff7e8; }
+#inspectorBody.is-locked > :not(.lock-banner):not(.arrange-box) { opacity: .45; pointer-events: none; }
+
+/* ⑧ 页眉日期：奶油色圆角小底，压在贴纸上也看得清 */
+#pageDate {
+  padding: 3px 10px;
+  border-radius: 9999px;
+  background: rgba(251, 248, 243, .88);
+}

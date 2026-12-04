@@ -3461,7 +3461,7 @@ $('#addTextSide').addEventListener('click', () => addText());
 $('#inspectorClose').addEventListener('click', () => select(null));
 
 /* ---------- 49. 界面美化：侧边栏标签、文字按钮 ----------
-   侧边栏分成 贴纸 / 画布 / 工具 / 手账 四个标签，一次只显示一块；记住上次停在哪个标签。 */
+   侧边栏分成 画布 / 贴纸 / 工具 / 手账 四个标签，一次只显示一块；记住上次停在哪个标签。 */
 const SIDE_TAB_KEY = 'littledays.sidetab';
 function setSideTab(tab) {
   document.querySelectorAll('#sideTabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));

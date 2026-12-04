@@ -1503,7 +1503,8 @@ if (INS) {
   for (const s of Object.values(STICKERS)) if (['fluent', 'openmoji', 'mine'].includes(s.set)) s.hidden = true;
 }
 // 另外 4 种 ins 风（ai-assets/ins-styles.js）：韩系蜡笔、复古拼贴、莫兰迪水彩、黑白线稿
-for (const s of window.INS_STYLES?.stickers || []) {
+// 随机混搭素材（ai-assets/ins-mix.js）：每个元素只画一张，按元素挑了最合适的风格，归到对应风格里
+for (const s of [...(window.INS_STYLES?.stickers || []), ...(window.INS_MIX?.stickers || [])]) {
   STICKERS[s.kind] = { kind: s.kind, cat: s.cat, label: s.label, en: s.en, svg: rasterSvg(s.src, 400, 400), set: s.set };
 }
 const INS_STYLE_NAMES = { korean: '韩系蜡笔', vintage: '复古拼贴', watercolor: '莫兰迪水彩', line: '黑白线稿' };
@@ -1524,6 +1525,7 @@ let stickerSet = INS ? 'ins' : 'all';
 const STICKER_CATS = {
   mine: '常用', food: '美食', daily: '日常', travel: '出行', nature: '自然', mood: '表情', deco: '装饰',
   ...(INS ? { phrase: '短句' } : {}),
+  ...(window.INS_MIX ? { tape: '胶带', frame: '边框', date: '日期' } : {}),
 };
 let stickerCat = 'mine';
 let stickerQuery = '';
@@ -2927,7 +2929,7 @@ for (const [name, p] of Object.entries(window.HERO_PATTERNS || {})) {
 
 /* AI 插画背景（ai-assets/ai-backgrounds.js）：竖版整页插画，按“铺满”的方式画 */
 const aiBgImgs = new Map();   // 背景 key → 加载好的 <img>
-for (const b of [...(INS?.backgrounds || []).map((x) => ({ ...x, group: 'ins' })), ...(window.AI_BACKGROUNDS || [])]) {
+for (const b of [...(INS?.backgrounds || []), ...(window.INS_MIX?.backgrounds || [])].map((x) => ({ ...x, group: 'ins' })).concat(window.AI_BACKGROUNDS || [])) {
   BG_PRESETS[b.key] = {
     label: b.label, bg: '#fbf8f3', group: b.group || 'ai',
     load: () => {
@@ -2956,7 +2958,7 @@ async function loadBgPreset(p) {
 // 背景分组，面板上用标签切换
 const BG_GROUPS = {
   paper: '本子',
-  ...(INS?.backgrounds?.length ? { ins: 'ins 奶油' } : {}),
+  ...(INS?.backgrounds?.length ? { ins: 'ins 风' } : {}),
   ...(window.AI_BACKGROUNDS?.length ? { ai: 'AI 插画' } : {}),
   soft: '柔色', pattern: '图案',
 };

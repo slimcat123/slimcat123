@@ -640,10 +640,3 @@ body.has-selection #addTextSide { display: none; }
 .lock-banner button { padding: 3px 10px; border-radius: 9999px; background: #fff; border: 1px solid #e7cf9f; font-weight: 700; color: #7a5a2a; }
 .lock-banner button:hover { background: #fff7e8; }
 #inspectorBody.is-locked > :not(.lock-banner):not(.arrange-box) { opacity: .45; pointer-events: none; }
-
-/* ⑧ 页眉日期：奶油色圆角小底，压在贴纸上也看得清 */
-#pageDate {
-  padding: 3px 10px;
-  border-radius: 9999px;
-  background: rgba(251, 248, 243, .88);
-}

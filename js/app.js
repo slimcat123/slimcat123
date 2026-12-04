@@ -228,8 +228,6 @@ const fmtStamp = (ts) => { const d = new Date(ts); return `${MONTHS[d.getMonth()
 const listEl       = $('#journalList');
 const countEl      = $('#journalCount');
 const topTitle     = $('#topTitle');
-const titleInput   = $('#pageTitleInput');
-const pageDate     = $('#pageDate');
 const emptyHint    = $('#emptyHint');
 let renamingId = null; // 正在侧边栏里重命名的手账 id
 
@@ -323,10 +321,8 @@ function renderJournalList() {
 function renderCurrent() {
   const j = current();
   // 正在输入标题时不要覆盖输入框，否则光标会跳到末尾
-  if (document.activeElement !== titleInput) titleInput.value = j.title;
   topTitle.textContent = j.title || DEFAULT_TITLE;
   document.title = `${j.title || DEFAULT_TITLE} · Little Days`;
-  pageDate.textContent = fmtStamp(j.createdAt);
   applyPageSize(j);   // 先定纸张尺寸，后面的背景、元素都按这个尺寸画
   ensureHistory(j);   // 第 4 步：第一次打开这本手账时记下初始状态
   updateHistoryButtons();
@@ -396,32 +392,8 @@ async function deleteJournal(id) {
   toast(`已删除「${j.title}」`);
 }
 
-/* ---------- 12. 纸面标题直接编辑 ----------
-   输入时实时同步到顶栏和侧边栏；失焦或回车时整理空格并保存。 */
-titleInput.addEventListener('input', () => {
-  const j = current();
-  j.title = titleInput.value.slice(0, 60);
-  topTitle.textContent = j.title || DEFAULT_TITLE;
-  document.title = `${j.title || DEFAULT_TITLE} · Little Days`;
-  commit(j);
-  renderJournalList();
-});
-titleInput.addEventListener('blur', () => {
-  // 只在内容真的需要整理时才重绘列表：
-  // 否则用户点侧边栏另一本手账时，列表在点击中途被重绘，这次点击会丢失
-  const j = current();
-  const clean = titleInput.value.trim().slice(0, 60) || DEFAULT_TITLE;
-  if (clean !== titleInput.value) titleInput.value = clean;
-  if (clean !== j.title) {
-    j.title = clean;
-    commit(j);
-    renderAll();
-  }
-});
-titleInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') titleInput.blur();
-});
-
+/* ---------- 12. 纸面标题（已删除） ----------
+   纸上不再印手账名和日期；手账名在顶栏和“手账”列表里显示，在列表里改名。 */
 $('#newJournalBtn').addEventListener('click', newJournal);
 
 /* ---------- 13. 通用确认弹窗 ----------
@@ -1525,14 +1497,15 @@ if (INS) {
 }
 // 另外 4 种 ins 风（ai-assets/ins-styles.js）：韩系蜡笔、复古拼贴、莫兰迪水彩、黑白线稿
 // 随机混搭素材（ai-assets/ins-mix.js）：每个元素只画一张，按元素挑了最合适的风格，归到对应风格里
-for (const s of [...(window.INS_STYLES?.stickers || []), ...(window.INS_MIX?.stickers || [])]) {
+// 圣诞节像素风贴纸（ai-assets/xmas-pixel.js）：风格“像素”，分类“节日”
+for (const s of [...(window.INS_STYLES?.stickers || []), ...(window.INS_MIX?.stickers || []), ...(window.XMAS_PIXEL?.stickers || [])]) {
   STICKERS[s.kind] = { kind: s.kind, cat: s.cat, label: s.label, en: s.en, svg: rasterSvg(s.src, 400, 400), set: s.set };
 }
-const INS_STYLE_NAMES = { korean: '韩系蜡笔', vintage: '复古拼贴', watercolor: '莫兰迪水彩', line: '黑白线稿' };
+const INS_STYLE_NAMES = { korean: '韩系蜡笔', vintage: '复古拼贴', watercolor: '莫兰迪水彩', line: '黑白线稿', pixel: '像素' };
 // 每种风格的代表色（风格按钮上的小圆点）
 const STYLE_DOTS = {
-  ins: '#dcc6a4', korean: '#f4a6c0', vintage: '#b5553a', watercolor: '#9fb5a8', line: '#2f2b27',
-  all: 'conic-gradient(#dcc6a4 0 20%, #f4a6c0 0 40%, #b5553a 0 60%, #9fb5a8 0 80%, #2f2b27 0)',
+  ins: '#dcc6a4', korean: '#f4a6c0', vintage: '#b5553a', watercolor: '#9fb5a8', line: '#2f2b27', pixel: '#c8372d',
+  all: 'conic-gradient(#dcc6a4 0 17%, #f4a6c0 0 33%, #b5553a 0 50%, #9fb5a8 0 67%, #2f2b27 0 83%, #c8372d 0)',
 };
 const aiIcon = (type, key) => (STICKERS[`ai-icon-${type}-${key}`] ? `ai-icon-${type}-${key}` : null);
 
@@ -1552,6 +1525,7 @@ const STICKER_CATS = {
   mine: '常用', food: '美食', daily: '日常', travel: '出行', nature: '自然', mood: '表情', deco: '装饰',
   ...(INS ? { phrase: '短句' } : {}),
   ...(window.INS_MIX ? { tape: '胶带', frame: '边框', date: '日期' } : {}),
+  ...(window.XMAS_PIXEL ? { xmas: '节日' } : {}),
 };
 let stickerCat = 'mine';
 let stickerQuery = '';
@@ -2129,32 +2103,8 @@ async function renderPageToCanvas(R) {
   const { bg, img: bgImg } = await resolveBg(j);
   drawBackground(ctx, bg, bgImg);
 
-  // ② 元素先画，③ 标题和日期最后画：页面上页眉浮在贴纸上面，导出保持一致
+  // ② 按图层顺序画贴纸、印章和文字块（纸上不印手账名和日期）
   await drawElementsForExport(ctx, j, R);
-
-  // ③ 标题：位置从页面上的输入框读出来
-  const t = pageRect(titleInput);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(t.x, t.y - 10, t.w, t.h + 20);      // 标题太长时裁掉，和输入框一样不溢出
-  ctx.clip();
-  ctx.font = '700 48px Caveat, "Comic Sans MS", cursive';
-  ctx.fillStyle = PAPER.ink;
-  ctx.fillText(j.title || DEFAULT_TITLE, t.x + 4, baselineIn(ctx, t.y, t.h));
-  ctx.restore();
-
-  // ④ 日期（字间距 0.2em）：先画奶油色圆角小底，和页面上的样式一致
-  const d = pageRect(pageDate);
-  ctx.fillStyle = 'rgba(251, 248, 243, .88)';
-  ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(d.x, d.y, d.w, d.h, d.h / 2); else ctx.rect(d.x, d.y, d.w, d.h);
-  ctx.fill();
-  const ds = getComputedStyle(pageDate);
-  ctx.font = '14px "DM Sans", "PingFang SC", sans-serif';
-  ctx.fillStyle = PAPER.soft;
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '2.8px';
-  ctx.fillText(pageDate.textContent, d.x + parseFloat(ds.paddingLeft || 0), baselineIn(ctx, d.y, d.h));
-  if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   return canvas;
 }
 
@@ -3305,7 +3255,8 @@ function applyPageSize(j = current()) {
 function setPageSize(patch) {
   const j = current();
   j.page = { ...j.page, ...patch };
-  settings().lastPage = { ...j.page };
+  const { header, ...pageNoHeader } = j.page;   // 只记尺寸和方向（旧数据里可能还有 header 字段，不带过去）
+  settings().lastPage = pageNoHeader;
   applyPageSize(j);
   // 把超出新纸张的元素挪回来（至少留 40px 在纸上，方便拖回）
   for (const it of j.elements) {

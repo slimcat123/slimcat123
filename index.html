@@ -25,7 +25,9 @@
   <div class="flex h-screen flex-col">
 
     <!-- ⑤ 顶栏：Logo、当前手账标题、画布操作按钮 -->
-    <header class="flex h-14 shrink-0 items-center gap-3 border-b border-mint-100 bg-white/80 px-4 backdrop-blur">
+    <!-- relative z-30：顶栏自成一层，盖在下面的画布和属性面板上面，这样音乐面板这类下拉框不会被挡住；
+         手机侧边栏（z-40）和弹窗（z-50）仍然在它上面 -->
+    <header class="relative z-30 flex h-14 shrink-0 items-center gap-3 border-b border-mint-100 bg-white/80 px-4 backdrop-blur">
       <!-- 手机上打开侧边栏的按钮（桌面隐藏） -->
       <button id="sidebarOpen" type="button" class="icon-btn lg:hidden" aria-label="打开侧边栏" aria-controls="sidebar" aria-expanded="false">
         <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>

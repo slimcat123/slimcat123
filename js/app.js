@@ -1482,16 +1482,32 @@ for (const s of window.AI_ASSETS?.stickers || []) {
 for (const [name, src] of Object.entries(window.AI_ASSETS?.icons || {})) {
   STICKERS[`ai-icon-${name}`] = { label: name, svg: rasterSvg(src, 256, 256), set: 'ai', hidden: true };
 }
+/* ins 奶油极简风素材（ai-assets/ins-assets.js）：现在的主力素材。
+   旧的 AI 手绘贴纸不再在素材库里显示（hidden），但仍保留，旧手账页面上贴过的照样能显示；
+   印章和天气/心情按钮的小图标、印章边框都换成奶油风（同名覆盖）。 */
+const INS = window.INS_ASSETS;
+if (INS) {
+  for (const s of Object.values(STICKERS)) if (s.set === 'ai') s.hidden = true;
+  for (const s of INS.stickers) {
+    STICKERS[s.kind] = { kind: s.kind, cat: s.cat, label: s.label, en: s.en, svg: rasterSvg(s.src), set: 'ins' };
+  }
+  for (const [name, src] of Object.entries(INS.icons || {})) {
+    STICKERS[`ai-icon-${name}`] = { label: name, svg: rasterSvg(src, 256, 256), set: 'ins', hidden: true };
+  }
+}
 const aiIcon = (type, key) => (STICKERS[`ai-icon-${type}-${key}`] ? `ai-icon-${type}-${key}` : null);
 
-// 素材风格：同一个分类里可以只看扁平风或只看手绘风
-const STICKER_SETS = window.AI_ASSETS
-  ? { all: '全部', ai: 'AI 手绘', fluent: '扁平', openmoji: '线条' }
-  : { all: '全部风格', fluent: '扁平', openmoji: '手绘线条' };
-let stickerSet = 'all';
+// 素材风格：默认只看 ins 奶油风，也可以切到扁平、线条或全部
+const STICKER_SETS = INS
+  ? { ins: 'ins 奶油', all: '全部', fluent: '扁平', openmoji: '线条' }
+  : window.AI_ASSETS
+    ? { all: '全部', ai: 'AI 手绘', fluent: '扁平', openmoji: '线条' }
+    : { all: '全部风格', fluent: '扁平', openmoji: '手绘线条' };
+let stickerSet = INS ? 'ins' : 'all';
 
 const STICKER_CATS = {
   mine: '常用', food: '美食', daily: '日常', travel: '出行', nature: '自然', mood: '表情', deco: '装饰',
+  ...(INS ? { phrase: '短句' } : {}),
 };
 let stickerCat = 'mine';
 let stickerQuery = '';
@@ -1534,7 +1550,8 @@ function renderStickerLibrary() {
   const list = Object.entries(STICKERS).filter(([kind, s]) => !s.hidden && setOk(s) && (
     q ? (s.label.toLowerCase().includes(q) || (s.en || '').toLowerCase().includes(q) || kind.includes(q))
       : s.cat === stickerCat));
-  list.sort((a, b) => (a[1].set === 'ai' ? 0 : 1) - (b[1].set === 'ai' ? 0 : 1));   // AI 手绘排在前面
+  const rank = (x) => ({ ins: 0, ai: 1 }[x.set] ?? 2);
+  list.sort((a, b) => rank(a[1]) - rank(b[1]));   // ins 奶油风排在最前面
 
   // 风格切换按钮
   const setBox = $('#stickerSets');
@@ -2338,7 +2355,7 @@ const STAMP_STYLES = {
 };
 const STAMP_DEFAULTS = { style: 'postage', fill: true, icons: window.AI_ASSETS ? 'ai' : 'color', aged: false };
 const STAMP_ICON_MODES = window.AI_ASSETS ? { ai: 'AI 手绘', color: '彩色', line: '线稿' } : { color: '彩色', line: '线稿' };
-const AI_FRAMES = window.AI_ASSETS?.frames || {};
+const AI_FRAMES = { ...(window.AI_ASSETS?.frames || {}), ...(INS?.frames || {}) };   // 有奶油风边框就用奶油风
 if (AI_FRAMES.square) STAMP_STYLES.aiPostage = '手绘邮票';
 if (AI_FRAMES.round) STAMP_STYLES.aiRound = '手绘邮戳';
 
@@ -2878,9 +2895,9 @@ for (const [name, p] of Object.entries(window.HERO_PATTERNS || {})) {
 
 /* AI 插画背景（ai-assets/ai-backgrounds.js）：竖版整页插画，按“铺满”的方式画 */
 const aiBgImgs = new Map();   // 背景 key → 加载好的 <img>
-for (const b of window.AI_BACKGROUNDS || []) {
+for (const b of [...(INS?.backgrounds || []).map((x) => ({ ...x, group: 'ins' })), ...(window.AI_BACKGROUNDS || [])]) {
   BG_PRESETS[b.key] = {
-    label: b.label, bg: '#fbf8f3', group: 'ai',
+    label: b.label, bg: '#fbf8f3', group: b.group || 'ai',
     load: () => {
       if (!aiBgImgs.has(b.key)) aiBgImgs.set(b.key, loadImage(b.src).catch(() => null));
       return aiBgImgs.get(b.key);
@@ -2905,9 +2922,12 @@ async function loadBgPreset(p) {
 }
 
 // 背景分组，面板上用标签切换
-const BG_GROUPS = window.AI_BACKGROUNDS?.length
-  ? { paper: '本子', ai: 'AI 插画', soft: '柔色', pattern: '图案' }
-  : { paper: '本子', soft: '柔色', pattern: '图案' };
+const BG_GROUPS = {
+  paper: '本子',
+  ...(INS?.backgrounds?.length ? { ins: 'ins 奶油' } : {}),
+  ...(window.AI_BACKGROUNDS?.length ? { ai: 'AI 插画' } : {}),
+  soft: '柔色', pattern: '图案',
+};
 const PAPER_KEYS = ['lined', 'dots', 'grid', 'plain', 'letter', 'notebook', 'graph', 'sticky'];
 for (const [k, p] of Object.entries(BG_PRESETS)) p.group ||= PAPER_KEYS.includes(k) ? 'paper' : 'soft';
 let bgGroup = null;   // null = 跟着当前背景所在的组

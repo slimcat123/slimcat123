@@ -3451,6 +3451,18 @@ $('#addTextTop').addEventListener('click', () => addText());
 $('#addTextSide').addEventListener('click', () => addText());
 $('#inspectorClose').addEventListener('click', () => select(null));
 
+// 宽屏的属性面板可以收起：收起后画布自动变大（画布区域大小变了，fitPage 会重新算缩放）
+const INSPECTOR_KEY = 'littledays.inspectorCollapsed';
+function setInspectorCollapsed(collapsed) {
+  document.body.classList.toggle('inspector-collapsed', collapsed);
+  $('#inspectorCollapse').setAttribute('aria-expanded', String(!collapsed));
+  $('#inspectorOpen').setAttribute('aria-expanded', String(!collapsed));
+  try { localStorage.setItem(INSPECTOR_KEY, collapsed ? '1' : '0'); } catch (e) { /* 存不了也没关系 */ }
+}
+$('#inspectorCollapse').addEventListener('click', () => setInspectorCollapsed(true));
+$('#inspectorOpen').addEventListener('click', () => setInspectorCollapsed(false));
+setInspectorCollapsed((() => { try { return localStorage.getItem(INSPECTOR_KEY) === '1'; } catch (e) { return false; } })());
+
 /* ---------- 49. 界面美化：侧边栏标签、文字按钮 ----------
    侧边栏分成 画布 / 贴纸 / 工具 / 手账 四个标签，一次只显示一块；记住上次停在哪个标签。 */
 const SIDE_TAB_KEY = 'littledays.sidetab';

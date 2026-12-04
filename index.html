@@ -275,6 +275,10 @@
         <div class="side-head">
           <h2>属性</h2>
           <button type="button" id="addTextMini" class="chip-btn ml-auto mr-1" title="添加文字块">＋ 文字</button>
+          <!-- 宽屏：把属性面板收到右边，画布变大；收起后右边缘留一个“属性”小标签，点它展开 -->
+          <button type="button" id="inspectorCollapse" class="icon-btn hidden xl:inline-grid" title="收起属性面板" aria-label="收起属性面板" aria-controls="inspector" aria-expanded="true">
+            <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
           <button type="button" id="inspectorClose" class="icon-btn xl:hidden" aria-label="收起属性面板">
             <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
@@ -285,6 +289,11 @@
         <!-- 由 app.js 的 renderInspector() 根据选中的元素生成 -->
         <div id="inspectorBody" class="flex flex-col gap-4"></div>
       </aside>
+      <!-- 属性面板收起后，贴在右边缘的展开标签 -->
+      <button type="button" id="inspectorOpen" class="inspector-tab" title="展开属性面板" aria-label="展开属性面板" aria-controls="inspector" aria-expanded="false">
+        <svg viewBox="0 0 24 24" class="h-4 w-4"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>属性</span>
+      </button>
     </div>
   </div>
 

@@ -762,3 +762,38 @@ body.has-selection #addTextSide { display: none; }
 
 /* 确认弹窗要盖在个人中心、裁剪弹窗上面（比如“导入备份”“删除贴纸”的确认） */
 #confirmModal { z-index: 70; }
+
+/* 属性面板收起（只在宽屏，窄屏它本来就是底部抽屉） */
+.inspector-tab { display: none; }
+@media (min-width: 1280px) {
+  body.inspector-collapsed #inspector { display: none; }
+  body.inspector-collapsed .inspector-tab {
+    display: flex;
+    position: absolute;
+    right: 0;
+    top: 16px;
+    z-index: 20;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 7px;
+    border: 1px solid #dcebdf;
+    border-right: 0;
+    border-radius: 12px 0 0 12px;
+    background: #fff;
+    box-shadow: -4px 6px 16px -10px rgba(40, 50, 40, .35);
+    color: #45734f;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .inspector-tab span { writing-mode: vertical-rl; letter-spacing: .2em; }
+  .inspector-tab:hover { background: #f1f7f2; }
+  /* 收起时选中了元素：标签上亮一个小绿点，提醒可以展开调整 */
+  body.inspector-collapsed.has-selection .inspector-tab::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #6fa57b;
+  }
+}

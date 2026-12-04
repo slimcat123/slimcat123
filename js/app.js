@@ -1494,12 +1494,28 @@ if (INS) {
   for (const [name, src] of Object.entries(INS.icons || {})) {
     STICKERS[`ai-icon-${name}`] = { label: name, svg: rasterSvg(src, 256, 256), set: 'ins', hidden: true };
   }
+  for (const it of INS.iconStickers || []) {
+    const src = INS.icons[it.name];
+    if (src) STICKERS[`ins-${it.name}`] = { kind: `ins-${it.name}`, cat: it.cat, label: it.label, en: it.name.replace('-', ' '), svg: rasterSvg(src, 256, 256), set: 'ins' };
+  }
+  // 扁平和线条两套贴纸统一换成奶油风：素材库里不再显示，但旧页面上贴过的照常显示
+  // 最早手绘的 6 张（椰子水、药膏……）也已有奶油风版本，一并收起，素材库只留一种画风
+  for (const s of Object.values(STICKERS)) if (['fluent', 'openmoji', 'mine'].includes(s.set)) s.hidden = true;
 }
+// 另外 4 种 ins 风（ai-assets/ins-styles.js）：韩系蜡笔、复古拼贴、莫兰迪水彩、黑白线稿
+for (const s of window.INS_STYLES?.stickers || []) {
+  STICKERS[s.kind] = { kind: s.kind, cat: s.cat, label: s.label, en: s.en, svg: rasterSvg(s.src, 400, 400), set: s.set };
+}
+const INS_STYLE_NAMES = { korean: '韩系蜡笔', vintage: '复古拼贴', watercolor: '莫兰迪水彩', line: '黑白线稿' };
 const aiIcon = (type, key) => (STICKERS[`ai-icon-${type}-${key}`] ? `ai-icon-${type}-${key}` : null);
 
 // 素材风格：默认只看 ins 奶油风，也可以切到扁平、线条或全部
 const STICKER_SETS = INS
-  ? { ins: 'ins 奶油', all: '全部', fluent: '扁平', openmoji: '线条' }
+  ? {                                         // ins 风格切换：奶油 + 另外几种 + 全部
+      ins: '奶油',
+      ...Object.fromEntries(Object.entries(INS_STYLE_NAMES).filter(([k]) => Object.values(STICKERS).some((s) => s.set === k))),
+      ...(window.INS_STYLES ? { all: '全部' } : {}),
+    }
   : window.AI_ASSETS
     ? { all: '全部', ai: 'AI 手绘', fluent: '扁平', openmoji: '线条' }
     : { all: '全部风格', fluent: '扁平', openmoji: '手绘线条' };
@@ -1525,10 +1541,17 @@ function svgDataUrl(svg) {
 }
 
 function renderStickerLibrary() {
+  // 当前风格里每个分类有几张：空的分类不显示；当前分类是空的就自动跳到第一个有贴纸的分类
+  const inSet = (st) => !st.hidden && (stickerSet === 'all' || st.set === 'mine' || st.set === stickerSet);
+  const catCount = {};
+  for (const st of Object.values(STICKERS)) if (inSet(st)) catCount[st.cat] = (catCount[st.cat] || 0) + 1;
+  if (!catCount[stickerCat]) stickerCat = Object.keys(STICKER_CATS).find((k) => catCount[k]) || stickerCat;
+
   // 分类标签
   const tabs = $('#stickerTabs');
   tabs.innerHTML = '';
   for (const [key, label] of Object.entries(STICKER_CATS)) {
+    if (!catCount[key]) continue;
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'cat-tab';
@@ -1550,18 +1573,24 @@ function renderStickerLibrary() {
   const list = Object.entries(STICKERS).filter(([kind, s]) => !s.hidden && setOk(s) && (
     q ? (s.label.toLowerCase().includes(q) || (s.en || '').toLowerCase().includes(q) || kind.includes(q))
       : s.cat === stickerCat));
-  const rank = (x) => ({ ins: 0, ai: 1 }[x.set] ?? 2);
+  const rank = (x) => ({ ins: 0, korean: 1, vintage: 2, watercolor: 3, line: 4, ai: 5 }[x.set] ?? 6);
   list.sort((a, b) => rank(a[1]) - rank(b[1]));   // ins 奶油风排在最前面
 
   // 风格切换按钮
   const setBox = $('#stickerSets');
   setBox.innerHTML = '';
+  setBox.hidden = Object.keys(STICKER_SETS).length < 2;
+  setBox.classList.add('flex-wrap');                 // 风格多时自动换行，不挤出侧边栏
+  if (Object.keys(STICKER_SETS).length > 3) setBox.classList.remove('bg-mint-50', 'p-1', 'rounded-xl');
   for (const [key, label] of Object.entries(STICKER_SETS)) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'seg-btn text-xs';
+    // 风格多时改用和分类一样的标签样式，会自动换行，文字不会被挤成两行
+    const many = Object.keys(STICKER_SETS).length > 3;
+    b.className = many ? 'cat-tab' : 'seg-btn text-xs';
     b.textContent = label;
     b.setAttribute('aria-pressed', String(stickerSet === key));
+    b.setAttribute('aria-selected', String(stickerSet === key));
     b.addEventListener('click', () => { stickerSet = key; renderStickerLibrary(); });
     setBox.appendChild(b);
   }
@@ -2354,7 +2383,9 @@ const STAMP_STYLES = {
   polaroid: '拍立得',
 };
 const STAMP_DEFAULTS = { style: 'postage', fill: true, icons: window.AI_ASSETS ? 'ai' : 'color', aged: false };
-const STAMP_ICON_MODES = window.AI_ASSETS ? { ai: 'AI 手绘', color: '彩色', line: '线稿' } : { color: '彩色', line: '线稿' };
+const STAMP_ICON_MODES = window.INS_ASSETS ? { ai: '奶油风' }
+  : window.AI_ASSETS ? { ai: 'AI 手绘', color: '彩色', line: '线稿' } : { color: '彩色', line: '线稿' };
+const DEFAULT_ICON_MODE = Object.keys(STAMP_ICON_MODES)[0];
 const AI_FRAMES = { ...(window.AI_ASSETS?.frames || {}), ...(INS?.frames || {}) };   // 有奶油风边框就用奶油风
 if (AI_FRAMES.square) STAMP_STYLES.aiPostage = '手绘邮票';
 if (AI_FRAMES.round) STAMP_STYLES.aiRound = '手绘邮戳';
@@ -2528,7 +2559,7 @@ function stampSvg(item) {
   const o = {
     style: STAMP_STYLES[item.style] ? item.style : 'postage',
     fill: item.fill !== false,
-    icons: STAMP_ICON_MODES[item.icons] ? item.icons : 'color',
+    icons: STAMP_ICON_MODES[item.icons] ? item.icons : DEFAULT_ICON_MODE,
     aged: !!item.aged,
   };
   const [c, , tint] = STAMP_COLORS[item.color] || STAMP_COLORS.red;
@@ -2590,8 +2621,9 @@ function buildStampControls(box, getState, onChange) {
       row.appendChild(b);
     };
     chip('底色', st.fill !== false, '加不加底色：关掉就是透明的纯印迹', { fill: st.fill === false });
-    for (const [mode, name] of Object.entries(STAMP_ICON_MODES)) {   // 图标风格三选一
-      chip(`${name}图标`, (STAMP_ICON_MODES[st.icons] ? st.icons : 'color') === mode,
+    const modes = Object.entries(STAMP_ICON_MODES);
+    for (const [mode, name] of modes.length > 1 ? modes : []) {   // 图标风格多选一（只有一种时不显示）
+      chip(`${name}图标`, (STAMP_ICON_MODES[st.icons] ? st.icons : DEFAULT_ICON_MODE) === mode,
         { ai: 'AI 画的手绘小图标', color: '彩色扁平图标', line: '和印泥同色的线条（像真的橡皮章）' }[mode], { icons: mode });
     }
     chip('做旧', !!st.aged, '加一点斑驳的印泥质感', { aged: !st.aged });

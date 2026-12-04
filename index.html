@@ -53,6 +53,29 @@
         <button type="button" id="clearBtn" class="icon-btn" title="清空当前页" aria-label="清空当前页">
           <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
+        <!-- 背景音乐（八音盒）：点按钮打开小面板，开关、音量、曲目 -->
+        <div class="relative">
+          <button type="button" id="musicBtn" class="icon-btn" title="背景音乐" aria-label="背景音乐" aria-haspopup="true" aria-expanded="false" aria-controls="musicPanel">
+            <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="16" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          </button>
+          <div id="musicPanel" class="music-panel" role="dialog" aria-label="背景音乐设置" hidden>
+            <div class="flex items-center justify-between">
+              <b class="text-sm">八音盒背景音乐</b>
+              <button type="button" id="musicToggle" class="switch" role="switch" aria-checked="false" aria-label="背景音乐开关"><span></span></button>
+            </div>
+            <label class="flex flex-col gap-1.5">
+              <span class="field-label">音量 <output id="musicVolOut"></output></span>
+              <input id="musicVol" type="range" min="0" max="100" step="1">
+            </label>
+            <div class="flex flex-col gap-1.5">
+              <span class="field-label">曲目</span>
+              <div id="musicTracks" class="grid grid-cols-2 gap-1.5"></div>
+            </div>
+            <p class="text-xs leading-relaxed text-ink-soft">浏览器要求先点一下页面才能出声；关掉后下次打开也保持安静。</p>
+          </div>
+        </div>
+        <!-- 个人中心：头像按钮 -->
+        <button type="button" id="profileBtn" class="avatar-btn" title="个人中心" aria-label="个人中心"></button>
         <button type="button" id="exportBtn" class="ml-1 rounded-full bg-mint-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-mint-700">
           导出图片
         </button>
@@ -138,8 +161,12 @@
         <section class="side-section" data-panel="stickers">
           <div class="side-head">
             <h2>贴纸素材库</h2>
-            <span id="stickerCount" class="text-xs text-ink-soft"></span>
+            <span class="flex items-center gap-2">
+              <span id="stickerCount" class="text-xs text-ink-soft"></span>
+              <button type="button" class="chip-btn" id="stickerUploadBtn" title="上传自己的图片，裁剪后加入素材库">＋ 上传</button>
+            </span>
           </div>
+          <input id="stickerFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
           <input id="stickerSearch" type="search" autocomplete="off" placeholder="搜索：咖啡、bus、heart…" aria-label="搜索贴纸"
             class="w-full rounded-lg border border-mint-100 bg-white px-3 py-1.5 text-sm outline-none placeholder:text-ink-soft/60 focus:border-mint-300">
           <div class="lib-row"><span class="lib-label">风格</span>
@@ -148,7 +175,7 @@
             <div id="stickerTabs" class="flex flex-wrap gap-1" role="tablist" aria-label="贴纸分类"></div></div>
           <!-- 由 app.js 的 renderStickerLibrary() 根据 STICKERS 生成 -->
           <div id="stickerGrid" class="grid max-h-[300px] grid-cols-4 gap-1.5 overflow-y-auto pr-1"></div>
-          <p class="text-xs leading-relaxed text-ink-soft">点击贴到纸上，或按住拖到纸上任意位置。</p>
+          <p class="text-xs leading-relaxed text-ink-soft">点击贴到纸上，或按住拖到纸上任意位置。点“＋ 上传”可以把自己的图片裁剪成贴纸，放在“我的上传”里。</p>
         </section>
 
         <!-- 6-4 小工具：每个工具是一个可折叠的 <details> -->
@@ -319,6 +346,100 @@
 
   <!-- 打印专用：打印时页面上只显示这张图 -->
   <img id="printImage" alt="">
+
+  <!-- ⑫ 裁剪弹窗：上传贴纸、换头像都用它 -->
+  <div id="cropModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-labelledby="cropTitle">
+    <div class="flex max-h-full w-full max-w-3xl flex-col gap-5 overflow-auto rounded-2xl bg-white p-5 shadow-page md:flex-row">
+      <!-- 裁剪区：拖动框移动，拖四角调大小 -->
+      <div class="flex min-w-0 flex-1 items-center justify-center rounded-xl bg-canvas p-3">
+        <div id="cropStage" class="crop-stage">
+          <img id="cropImg" alt="要裁剪的图片" draggable="false">
+          <div id="cropBox" class="crop-box">
+            <span class="crop-h" data-h="nw"></span><span class="crop-h" data-h="ne"></span>
+            <span class="crop-h" data-h="sw"></span><span class="crop-h" data-h="se"></span>
+          </div>
+        </div>
+      </div>
+      <!-- 选项 -->
+      <div class="flex w-full shrink-0 flex-col gap-4 md:w-60">
+        <h3 id="cropTitle" class="text-base font-bold">裁剪贴纸</h3>
+        <div id="cropShapeRow" class="flex flex-col gap-2">
+          <span class="field-label">形状</span>
+          <div id="cropShapes" class="flex gap-1 rounded-xl bg-mint-50 p-1" role="group" aria-label="裁剪形状">
+            <button type="button" class="seg-btn" data-shape="free">自由</button>
+            <button type="button" class="seg-btn" data-shape="square">正方形</button>
+            <button type="button" class="seg-btn" data-shape="circle">圆形</button>
+          </div>
+        </div>
+        <label id="cropWhiteRow" class="flex items-center gap-2 text-sm">
+          <input type="checkbox" id="cropRemoveWhite" class="h-4 w-4 accent-mint-500">
+          去掉白色背景（图片四周是白底时好用）
+        </label>
+        <label id="cropNameRow" class="flex flex-col gap-1.5">
+          <span class="field-label">贴纸名字</span>
+          <input id="cropName" type="text" maxlength="20" placeholder="比如：我家的猫"
+            class="rounded-lg border border-mint-100 bg-white px-3 py-1.5 text-sm outline-none focus:border-mint-300">
+        </label>
+        <div class="flex flex-col gap-1.5">
+          <span class="field-label">预览</span>
+          <div class="stamp-preview flex h-28 items-center justify-center"><img id="cropPreview" alt="裁剪预览" class="max-h-full max-w-full"></div>
+        </div>
+        <div class="mt-auto flex gap-2">
+          <button type="button" id="cropCancel" class="flex-1 rounded-full py-2 text-sm text-ink-soft hover:bg-mint-50">取消</button>
+          <button type="button" id="cropOk" class="flex-1 rounded-full bg-mint-500 py-2 text-sm font-medium text-white hover:bg-mint-700">加入素材库</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑬ 个人中心 -->
+  <div id="profileModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+    <div class="flex max-h-full w-full max-w-2xl flex-col gap-5 overflow-auto rounded-2xl bg-white p-6 shadow-page">
+      <div class="flex items-start justify-between gap-3">
+        <h3 id="profileTitle" class="text-lg font-bold">个人中心</h3>
+        <button type="button" id="profileClose" class="icon-btn" aria-label="关闭个人中心">
+          <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <!-- 资料：头像、昵称、签名 -->
+      <section class="flex flex-wrap items-center gap-5 rounded-2xl bg-mint-50 p-5">
+        <button type="button" id="profileAvatar" class="avatar-lg" title="点击更换头像" aria-label="更换头像"></button>
+        <input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+        <div class="flex min-w-0 flex-1 flex-col gap-2">
+          <input id="profileName" type="text" maxlength="20" placeholder="给自己起个名字"
+            class="rounded-lg border border-transparent bg-white px-3 py-1.5 text-lg font-bold outline-none focus:border-mint-300">
+          <input id="profileBio" type="text" maxlength="40" placeholder="写一句签名，比如：慢慢记录小日子"
+            class="rounded-lg border border-transparent bg-white px-3 py-1.5 text-sm text-ink-soft outline-none focus:border-mint-300">
+          <span id="profileSince" class="text-xs text-ink-soft"></span>
+        </div>
+      </section>
+      <!-- 统计 -->
+      <section class="flex flex-col gap-3">
+        <h4 class="field-label font-bold">我的记录</h4>
+        <div id="profileStats" class="grid grid-cols-2 gap-2 sm:grid-cols-4"></div>
+        <div id="profileMoods" class="flex flex-wrap items-center gap-2 text-xs text-ink-soft"></div>
+        <div id="profileTopStickers" class="flex flex-wrap items-center gap-2 text-xs text-ink-soft"></div>
+      </section>
+      <!-- 设置 -->
+      <section class="flex flex-col gap-3">
+        <h4 class="field-label font-bold">设置</h4>
+        <div class="flex items-center justify-between gap-3 rounded-xl border border-mint-100 px-4 py-3">
+          <span class="text-sm">八音盒背景音乐</span>
+          <button type="button" id="profileMusic" class="chip-btn">音乐设置</button>
+        </div>
+      </section>
+      <!-- 数据备份 -->
+      <section class="flex flex-col gap-3">
+        <h4 class="field-label font-bold">数据备份</h4>
+        <p class="text-xs leading-relaxed text-ink-soft">所有手账、上传的背景和贴纸都只存在这个浏览器里。换电脑、换浏览器或清理浏览器数据前，先导出一份备份；以后用“导入备份”就能恢复。</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="backupExport" class="rounded-full bg-mint-500 px-4 py-2 text-sm font-medium text-white hover:bg-mint-700">导出备份</button>
+          <button type="button" id="backupImport" class="rounded-full border border-mint-100 px-4 py-2 text-sm hover:bg-mint-50">导入备份</button>
+          <input id="backupFile" type="file" accept="application/json,.json" hidden>
+        </div>
+      </section>
+    </div>
+  </div>
 
   <!-- ⑨ 轻提示（toast），用于“这个功能还没做”这类反馈 -->
   <div id="toast" class="pointer-events-none fixed bottom-14 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm text-white opacity-0 transition-opacity"></div>

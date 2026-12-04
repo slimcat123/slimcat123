@@ -1450,7 +1450,10 @@ function applyStickerStyle(node, item) {
   node.style.width = node.style.height = `${item.size}px`;
   node.style.transform = `rotate(${item.rot || 0}deg)`;
   const img = node.querySelector('img');
-  if (img) img.style.transform = item.flip ? 'scaleX(-1)' : '';   // 水平翻转只翻图片，拖柄不跟着翻
+  if (img) {
+    img.style.transform = item.flip ? 'scaleX(-1)' : '';   // 水平翻转只翻图片，拖柄不跟着翻
+    img.style.opacity = item.opacity ?? 1;                 // 透明度也只作用在图片上
+  }
   if (item.id === selectedId) positionToolbar();
 }
 
@@ -1522,6 +1525,7 @@ const STICKER_SETS = INS
 let stickerSet = INS ? 'ins' : 'all';
 
 const STICKER_CATS = {
+  upload: '我的上传',
   mine: '常用', food: '美食', daily: '日常', travel: '出行', nature: '自然', mood: '表情', deco: '装饰',
   ...(INS ? { phrase: '短句' } : {}),
   ...(window.INS_MIX ? { tape: '胶带', frame: '边框', date: '日期' } : {}),
@@ -1624,7 +1628,21 @@ function renderStickerLibrary() {
       e.dataTransfer.effectAllowed = 'copy';
       e.dataTransfer.setDragImage(img, 24, 24);
     });
-    grid.appendChild(btn);
+    if (s.user) {                                  // 自己上传的：右上角可以删除
+      const wrap = document.createElement('div');
+      wrap.className = 'user-sticker';
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'bg-del';
+      del.textContent = '×';
+      del.title = '从素材库删除';
+      del.setAttribute('aria-label', `删除贴纸 ${s.label}`);
+      del.addEventListener('click', () => deleteUserSticker(kind));
+      wrap.append(btn, del);
+      grid.appendChild(wrap);
+    } else {
+      grid.appendChild(btn);
+    }
   }
   if (!list.length) {
     const p = document.createElement('p');
@@ -1703,6 +1721,11 @@ function buildStickerInspector(item) {
       <input id="insStickerSize" type="range" min="${STICKER_MIN}" max="${STICKER_MAX}" step="2">
     </label>
 
+    <label class="flex flex-col gap-2">
+      <span class="field-label">透明度 <output id="insOpacityOut"></output></span>
+      <input id="insOpacity" type="range" min="10" max="100" step="1" aria-label="透明度">
+    </label>
+
     <div id="insRotSlot"></div>
 
     <div class="flex gap-2">
@@ -1726,6 +1749,13 @@ function buildStickerInspector(item) {
     $('#insStickerSizeOut').textContent = `${size.value}px`;
     update({ size: +size.value });
   });
+
+  // 透明度：10%–100%，拖动时纸上实时变化；连续拖算一步撤销
+  const op = $('#insOpacity');
+  const showOp = () => { const v = Math.round((item.opacity ?? 1) * 100); op.value = v; $('#insOpacityOut').textContent = `${v}%`; };
+  showOp();
+  op.addEventListener('input', () => { update({ opacity: +op.value / 100 }); showOp(); });
+  if (item.locked) op.disabled = true;
 
   $('#insRotSlot').replaceWith(buildRotateControl(item, (patch) => { update(patch); positionToolbar(); }));
   $('#insDelete').addEventListener('click', () => elementAction('del', item.id));
@@ -2118,6 +2148,7 @@ async function drawElementsForExport(ctx, j, R) {
       ctx.translate(it.x + it.size / 2, it.y + it.size / 2);   // 绕中心旋转，和 CSS 一致
       ctx.rotate(((it.rot || 0) * Math.PI) / 180);
       if (it.flip) ctx.scale(-1, 1);                              // 水平翻转
+      ctx.globalAlpha = it.opacity ?? 1;                          // 透明度
       ctx.drawImage(img, -it.size / 2, -it.size / 2, it.size, it.size);
       ctx.restore();
     } else if (it.type === 'text') {
@@ -2965,18 +2996,23 @@ const ImageDB = {
   open() {
     this.dbPromise ||= new Promise((resolve, reject) => {
       if (!window.indexedDB) { reject(new Error('no indexedDB')); return; }
-      const req = indexedDB.open('littledays', 1);
-      req.onupgradeneeded = () => req.result.createObjectStore('backgrounds', { keyPath: 'id' });
+      // 版本 2：在“背景图片”之外，新增“自己上传的贴纸”。升级时旧的背景图片原样保留
+      const req = indexedDB.open('littledays', 2);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('backgrounds')) db.createObjectStore('backgrounds', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('stickers')) db.createObjectStore('stickers', { keyPath: 'id' });
+      };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
     return this.dbPromise;
   },
-  async run(mode, fn) {
+  async run(mode, fn, store = 'backgrounds') {
     const db = await this.open();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('backgrounds', mode);
-      const req = fn(tx.objectStore('backgrounds'));
+      const tx = db.transaction(store, mode);
+      const req = fn(tx.objectStore(store));
       tx.oncomplete = () => resolve(req.result);
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error);
@@ -2986,6 +3022,10 @@ const ImageDB = {
   get: (id) => ImageDB.run('readonly', (s) => s.get(id)),
   all: () => ImageDB.run('readonly', (s) => s.getAll()),
   remove: (id) => ImageDB.run('readwrite', (s) => s.delete(id)),
+  // 自己上传的贴纸：{ id, name, data（图片 data URL）, w, h, createdAt }
+  putSticker: (rec) => ImageDB.run('readwrite', (s) => s.put(rec), 'stickers'),
+  allStickers: () => ImageDB.run('readonly', (s) => s.getAll(), 'stickers'),
+  removeSticker: (id) => ImageDB.run('readwrite', (s) => s.delete(id), 'stickers'),
 };
 
 function loadImage(src) {
@@ -3423,6 +3463,694 @@ function setSideTab(tab) {
 document.querySelectorAll('#sideTabs [data-tab]').forEach((b) => b.addEventListener('click', () => setSideTab(b.dataset.tab)));
 setSideTab((() => { try { return localStorage.getItem(SIDE_TAB_KEY); } catch (e) { return null; } })() || 'stickers');
 $('#addTextMini').addEventListener('click', () => addText());
+
+/* ============================================================
+   背景音乐：八音盒
+   ============================================================
+   不用音频文件，用 Web Audio 现场合成：每个音是几个正弦波叠在一起、很快衰减，
+   再加一点混响，听起来像八音盒的金属簧片。离线也能用，没有版权问题（曲子都是公有领域的老歌）。
+   浏览器规定：用户点过页面之后才能出声，所以“开着”的状态会在第一次点击时才真正开始播放。 */
+
+/* ---------- 50. 曲谱 ---------- */
+const NOTE_INDEX = { C: 0, 'C#': 1, D: 2, 'D#': 3, E: 4, F: 5, 'F#': 6, G: 7, 'G#': 8, A: 9, 'A#': 10, B: 11 };
+function noteFreq(n) {
+  const m = n.match(/^([A-G]#?)(\d)$/);
+  const midi = (+m[2] + 1) * 12 + NOTE_INDEX[m[1]];
+  return 440 * Math.pow(2, (midi - 69) / 12);
+}
+// 曲谱写法：“音名:拍数”，不写拍数就是 1 拍；R 表示休止
+const parseScore = (str) => str.trim().split(/\s+/).map((t) => {
+  const [n, d] = t.split(':');
+  return [n, d ? +d : 1];
+});
+// 伴奏：每个和弦 2 拍，弹“根音 + 五度”两下，像八音盒低音区的拨奏
+const CHORD_NOTES = { C: ['C3', 'G3'], F: ['F3', 'C4'], G: ['G3', 'D4'], D: ['D3', 'A3'], Am: ['A2', 'E3'] };
+const bassFromChords = (str) => str.trim().split(/\s+/).flatMap((c) => CHORD_NOTES[c].map((n) => [n, 1]));
+
+const TWINKLE_A = 'C5 C5 G5 G5 A5 A5 G5:2 F5 F5 E5 E5 D5 D5 C5:2';
+const TWINKLE_B = 'G5 G5 F5 F5 E5 E5 D5:2';
+const ODE_A = 'E5 E5 F5 G5 G5 F5 E5 D5 C5 C5 D5 E5';
+const JINGLE_A = 'E5 E5 E5:2 E5 E5 E5:2 E5 G5 C5:1.5 D5:0.5 E5:4';
+const MUSIC_TRACKS = {
+  twinkle: {
+    label: '小星星', bpm: 92,
+    melody: parseScore(`${TWINKLE_A} ${TWINKLE_B} ${TWINKLE_B} ${TWINKLE_A}`),
+    bass: bassFromChords('C C F C F C G C C F C G C F C G C C F C F C G C'),
+  },
+  ode: {
+    label: '欢乐颂', bpm: 100,
+    melody: parseScore(`${ODE_A} E5:1.5 D5:0.5 D5:2 ${ODE_A} D5:1.5 C5:0.5 C5:2 `
+      + `D5 D5 E5 C5 D5 E5:0.5 F5:0.5 E5 C5 D5 E5:0.5 F5:0.5 E5 D5 C5 D5 G4:2 ${ODE_A} D5:1.5 C5:0.5 C5:2`),
+    bass: bassFromChords('C C G G C C G G C C G G C C G C G C G C G C C G C C G G C C G C'),
+  },
+  elise: {
+    label: '致爱丽丝', bpm: 84,
+    melody: parseScore('E5:0.5 D#5:0.5 E5:0.5 D#5:0.5 E5:0.5 B4:0.5 D5:0.5 C5:0.5 A4:1.5 C4:0.5 E4:0.5 A4:0.5 B4:1.5 '
+      + 'E4:0.5 G#4:0.5 B4:0.5 C5:1.5 E4:0.5 E5:0.5 D#5:0.5 E5:0.5 D#5:0.5 E5:0.5 B4:0.5 D5:0.5 C5:0.5 A4:1.5 '
+      + 'C4:0.5 E4:0.5 A4:0.5 B4:1.5 E4:0.5 C5:0.5 B4:0.5 A4:3'),
+    bass: [],
+  },
+  jingle: {
+    label: '铃儿响叮当', bpm: 120,
+    melody: parseScore(`${JINGLE_A} F5 F5 F5:1.5 F5:0.5 F5 E5 E5 E5:0.5 E5:0.5 E5 D5 D5 E5 D5:2 G5:2 `
+      + `${JINGLE_A} F5 F5 F5 F5 F5 E5 E5 E5:0.5 E5:0.5 G5 G5 F5 D5 C5:4`),
+    bass: bassFromChords('C C C C C C C C F F C C D D G G C C C C C C C C F F C C G G C C'),
+  },
+};
+
+function musicSettings() {
+  const st = settings();
+  st.music = { on: true, vol: 40, track: 'twinkle', ...(st.music || {}) };
+  if (!MUSIC_TRACKS[st.music.track]) st.music.track = 'twinkle';
+  return st.music;
+}
+
+/* ---------- 51. 八音盒合成器 ---------- */
+const MusicBox = {
+  ctx: null, master: null, bus: null,
+  timer: null, playing: false,
+  events: [], idx: 0, loopStart: 0, loopLen: 0,
+
+  // 第一次播放时才创建音频环境（浏览器要求在用户点击之后）
+  ensure() {
+    if (this.ctx) return true;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    const ctx = new AC();
+    this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.master.gain.value = 0;
+    this.master.connect(ctx.destination);
+    // 混响：用一段逐渐变小的噪声当“房间回声”，让声音更像在木盒子里响
+    const len = Math.floor(ctx.sampleRate * 1.6);
+    const ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = ir.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    }
+    const reverb = ctx.createConvolver();
+    reverb.buffer = ir;
+    const wet = ctx.createGain(); wet.gain.value = 0.28;
+    const dry = ctx.createGain(); dry.gain.value = 0.8;
+    this.bus = ctx.createGain();
+    this.bus.connect(dry).connect(this.master);
+    this.bus.connect(reverb).connect(wet).connect(this.master);
+    return true;
+  },
+
+  // 一个八音盒音：基音 + 几个泛音，起音很快、余音慢慢消失；高泛音消失得更快
+  pluck(freq, t, vel) {
+    const ctx = this.ctx;
+    for (const [ratio, amp, decay] of [[1, 1, 1.9], [2, 0.32, 1.1], [3.01, 0.12, 0.6], [4.2, 0.06, 0.35]]) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.value = freq * ratio;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(vel * amp, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+      osc.connect(g).connect(this.bus);
+      osc.start(t);
+      osc.stop(t + decay + 0.05);
+    }
+  },
+
+  // 把一首曲子展开成按时间排好的音符列表
+  load(key) {
+    const tr = MUSIC_TRACKS[key];
+    const beat = 60 / tr.bpm;
+    const evs = [];
+    const lay = (seq, vel) => {
+      let t = 0;
+      for (const [n, d] of seq) {
+        if (n !== 'R') evs.push({ t: t * beat, f: noteFreq(n), v: vel });
+        t += d;
+      }
+      return t * beat;
+    };
+    const len = Math.max(lay(tr.melody, 0.5), lay(tr.bass, 0.16));
+    evs.sort((a, b) => a.t - b.t);
+    this.events = evs;
+    this.loopLen = len + beat * 2;           // 每遍之间停 2 拍，像发条转完一圈
+  },
+
+  start(key) {
+    if (!this.ensure()) return false;
+    this.ctx.resume();
+    this.stopTimer();
+    this.load(key);
+    this.idx = 0;
+    this.loopStart = this.ctx.currentTime + 0.15;
+    this.playing = true;
+    this.setVolume(musicSettings().vol, 0.6);
+    // 每 50ms 把接下来 0.3 秒要响的音排进计划
+    this.timer = setInterval(() => this.tick(), 50);
+    this.tick();
+    return true;
+  },
+
+  tick() {
+    const ahead = this.ctx.currentTime + 0.3;
+    while (true) {
+      if (this.idx >= this.events.length) { this.idx = 0; this.loopStart += this.loopLen; }
+      const e = this.events[this.idx];
+      const t = this.loopStart + e.t;
+      if (t > ahead) break;
+      if (t >= this.ctx.currentTime - 0.05) this.pluck(e.f, t, e.v);
+      this.idx++;
+    }
+  },
+
+  stopTimer() { clearInterval(this.timer); this.timer = null; },
+
+  stop() {
+    this.playing = false;
+    this.stopTimer();
+    if (this.ctx) this.setVolume(0, 0.3);
+  },
+
+  // 音量 0–100，按平方曲线换算，小音量时也能细调
+  setVolume(vol, fade = 0.08) {
+    if (!this.master) return;
+    const g = Math.pow(vol / 100, 2) * 0.9;
+    const now = this.ctx.currentTime;
+    this.master.gain.cancelScheduledValues(now);
+    this.master.gain.setTargetAtTime(g, now, fade / 3);
+  },
+};
+
+/* ---------- 52. 音乐面板 ---------- */
+const musicBtn = $('#musicBtn');
+const musicPanel = $('#musicPanel');
+
+function renderMusicPanel() {
+  const m = musicSettings();
+  $('#musicToggle').setAttribute('aria-checked', String(m.on));
+  $('#musicVol').value = m.vol;
+  $('#musicVolOut').textContent = `${m.vol}%`;
+  const box = $('#musicTracks');
+  box.innerHTML = '';
+  for (const [key, tr] of Object.entries(MUSIC_TRACKS)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'track-btn';
+    b.textContent = tr.label;
+    b.setAttribute('aria-pressed', String(m.track === key));
+    b.addEventListener('click', () => {
+      m.track = key;
+      m.on = true;                               // 选了曲目就直接开始播放
+      Store.save(data);
+      MusicBox.start(key);
+      renderMusicPanel();
+    });
+    box.appendChild(b);
+  }
+  musicBtn.classList.toggle('is-playing', MusicBox.playing);
+  musicBtn.title = MusicBox.playing ? `背景音乐：${MUSIC_TRACKS[m.track].label}（点击设置）` : '背景音乐（已关闭）';
+}
+
+function setMusicOn(on) {
+  const m = musicSettings();
+  m.on = on;
+  Store.save(data);
+  if (on) MusicBox.start(m.track); else MusicBox.stop();
+  renderMusicPanel();
+}
+
+function toggleMusicPanel(open = musicPanel.hidden) {
+  musicPanel.hidden = !open;
+  musicBtn.setAttribute('aria-expanded', String(open));
+  if (open) renderMusicPanel();
+}
+musicBtn.addEventListener('click', () => toggleMusicPanel());
+$('#musicToggle').addEventListener('click', () => setMusicOn(!musicSettings().on));
+$('#musicVol').addEventListener('input', (e) => {
+  const m = musicSettings();
+  m.vol = +e.target.value;
+  $('#musicVolOut').textContent = `${m.vol}%`;
+  if (m.vol > 0 && !MusicBox.playing && m.on) MusicBox.start(m.track);
+  MusicBox.setVolume(m.vol);
+});
+$('#musicVol').addEventListener('change', () => Store.save(data));
+// 点面板外面、按 Esc 都收起面板
+document.addEventListener('pointerdown', (e) => {
+  if (!musicPanel.hidden && !musicPanel.contains(e.target) && !musicBtn.contains(e.target)) toggleMusicPanel(false);
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !musicPanel.hidden) toggleMusicPanel(false); });
+
+// 上次是开着的：等用户第一次点击或按键时开始播放（浏览器不允许自动出声）
+if (musicSettings().on) {
+  const kick = () => {
+    if (musicSettings().on && !MusicBox.playing) { MusicBox.start(musicSettings().track); renderMusicPanel(); }
+  };
+  document.addEventListener('pointerdown', kick, { once: true, capture: true });
+  document.addEventListener('keydown', kick, { once: true, capture: true });
+}
+// 切到别的标签页时暂停，回来再继续
+document.addEventListener('visibilitychange', () => {
+  if (!MusicBox.ctx) return;
+  if (document.hidden) MusicBox.ctx.suspend();
+  else if (MusicBox.playing) MusicBox.ctx.resume();
+});
+renderMusicPanel();
+
+/* ============================================================
+   自己上传贴纸：选图片 → 裁剪（自由 / 正方形 / 圆形，可去白底）→ 存进素材库“我的上传”
+   ============================================================ */
+
+/* ---------- 53. 裁剪工具（上传贴纸、换头像共用） ---------- */
+const cropModal = $('#cropModal');
+const cropStage = $('#cropStage');
+const cropImg = $('#cropImg');
+const cropBoxEl = $('#cropBox');
+const Crop = { box: null, shape: 'free', resolve: null, opts: null, drag: null, previewQueued: false };
+
+function cropShowModal(show) {
+  cropModal.classList.toggle('hidden', !show);
+  cropModal.classList.toggle('flex', show);
+}
+
+function cropRender() {
+  const b = Crop.box;
+  Object.assign(cropBoxEl.style, { left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` });
+  cropBoxEl.classList.toggle('is-circle', Crop.shape === 'circle');
+  if (!Crop.previewQueued) {                // 预览一帧最多更新一次，拖动时不卡
+    Crop.previewQueued = true;
+    requestAnimationFrame(() => {
+      Crop.previewQueued = false;
+      const r = cropResult(180);
+      $('#cropPreview').src = r.dataUrl;
+    });
+  }
+}
+
+// 形状改成正方形 / 圆形时，把框变成正方形（以中心为准）
+function cropSetShape(shape) {
+  Crop.shape = shape;
+  document.querySelectorAll('#cropShapes [data-shape]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.shape === shape)));
+  if (shape !== 'free' && Crop.box) {
+    const b = Crop.box;
+    const side = Math.min(b.w, b.h);
+    Crop.box = { x: b.x + (b.w - side) / 2, y: b.y + (b.h - side) / 2, w: side, h: side };
+  }
+  if (Crop.box) cropRender();
+}
+
+/* 去白底：从图片四周往里“漫水”，把连在边上的白色都变透明（中间的白色不受影响） */
+function removeWhiteBackground(ctx, w, h) {
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const whiteish = (i) => d[i] > 222 && d[i + 1] > 222 && d[i + 2] > 222
+    && Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]) < 28;
+  const seen = new Uint8Array(w * h);
+  const stack = [];
+  for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
+  while (stack.length) {
+    const p = stack.pop();
+    if (seen[p]) continue;
+    seen[p] = 1;
+    if (!whiteish(p * 4)) continue;
+    d[p * 4 + 3] = 0;
+    const x = p % w, y = (p - x) / w;
+    if (x > 0) stack.push(p - 1);
+    if (x < w - 1) stack.push(p + 1);
+    if (y > 0) stack.push(p - w);
+    if (y < h - 1) stack.push(p + w);
+  }
+  // 边缘柔和一点：挨着透明区的浅色像素变成半透明，不留白边
+  for (let p = 0; p < w * h; p++) {
+    if (d[p * 4 + 3] === 0) continue;
+    const x = p % w;
+    const near = (x > 0 && d[(p - 1) * 4 + 3] === 0) || (x < w - 1 && d[(p + 1) * 4 + 3] === 0)
+      || (p >= w && d[(p - w) * 4 + 3] === 0) || (p < w * (h - 1) && d[(p + w) * 4 + 3] === 0);
+    if (near && d[p * 4] > 200 && d[p * 4 + 1] > 200 && d[p * 4 + 2] > 200) d[p * 4 + 3] = 110;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// 按当前框把原图裁出来（按原图分辨率，最长边不超过 maxSide）
+function cropResult(maxSide = Crop.opts?.maxSide || 600) {
+  const k = cropImg.naturalWidth / cropImg.clientWidth;      // 屏幕像素 → 原图像素
+  const b = Crop.box;
+  const sw = b.w * k, sh = b.h * k;
+  const s = Math.min(1, maxSide / Math.max(sw, sh));
+  const w = Math.max(1, Math.round(sw * s)), h = Math.max(1, Math.round(sh * s));
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  if (Crop.shape === 'circle') {
+    ctx.beginPath();
+    ctx.ellipse(w / 2, h / 2, w / 2, h / 2, 0, 0, Math.PI * 2);
+    ctx.clip();
+  }
+  ctx.drawImage(cropImg, b.x * k, b.y * k, sw, sh, 0, 0, w, h);
+  if (Crop.opts?.removeWhite !== false && $('#cropRemoveWhite').checked) removeWhiteBackground(ctx, w, h);
+  // 优先存 webp（带透明、体积小）；浏览器不支持时用 png
+  let url = c.toDataURL('image/webp', 0.9);
+  if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/png');
+  return { dataUrl: url, w, h };
+}
+
+/* 拖动裁剪框：拖中间移动，拖四个角改大小；正方形、圆形时保持 1:1 */
+cropBoxEl.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  cropBoxEl.setPointerCapture(e.pointerId);
+  Crop.drag = { h: e.target.dataset.h || 'move', sx: e.clientX, sy: e.clientY, b: { ...Crop.box } };
+});
+cropBoxEl.addEventListener('pointermove', (e) => {
+  const dr = Crop.drag;
+  if (!dr) return;
+  const W = cropImg.clientWidth, H = cropImg.clientHeight, MIN = 24;
+  const dx = e.clientX - dr.sx, dy = e.clientY - dr.sy;
+  let { x, y, w, h } = dr.b;
+  if (dr.h === 'move') {
+    x = clamp(x + dx, 0, W - w);
+    y = clamp(y + dy, 0, H - h);
+  } else {
+    const left = dr.h.includes('w'), top = dr.h.includes('n');
+    let nw = clamp(w + (left ? -dx : dx), MIN, left ? x + w : W - x);
+    let nh = clamp(h + (top ? -dy : dy), MIN, top ? y + h : H - y);
+    if (Crop.shape !== 'free') {                         // 1:1：取两边里较小的上限
+      const maxSide = Math.min(left ? x + w : W - x, top ? y + h : H - y);
+      nw = nh = clamp(Math.max(nw, nh), MIN, maxSide);
+    }
+    if (left) x = x + w - nw;
+    if (top) y = y + h - nh;
+    w = nw; h = nh;
+  }
+  Crop.box = { x, y, w, h };
+  cropRender();
+});
+const cropEndDrag = () => { Crop.drag = null; };
+cropBoxEl.addEventListener('pointerup', cropEndDrag);
+cropBoxEl.addEventListener('pointercancel', cropEndDrag);
+
+document.querySelectorAll('#cropShapes [data-shape]').forEach((b) => b.addEventListener('click', () => cropSetShape(b.dataset.shape)));
+$('#cropRemoveWhite').addEventListener('change', () => cropRender());
+
+function cropClose(result) {
+  cropShowModal(false);
+  const r = Crop.resolve;
+  Crop.resolve = null;
+  if (r) r(result);
+}
+$('#cropCancel').addEventListener('click', () => cropClose(null));
+cropModal.addEventListener('click', (e) => { if (e.target === cropModal) cropClose(null); });
+$('#cropOk').addEventListener('click', () => {
+  const res = cropResult();
+  cropClose({ ...res, name: $('#cropName').value.trim() });
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !cropModal.classList.contains('hidden')) cropClose(null); });
+
+/* 打开裁剪工具，返回 Promise：确定 → { dataUrl, w, h, name }，取消 → null
+   opts：title 标题、okText 按钮字、shapes 可选形状、shape 默认形状、nameField 是否填名字、
+         name 默认名字、removeWhite 是否显示“去白底”、maxSide 输出最长边 */
+async function openCropper(src, opts = {}) {
+  Crop.opts = { shapes: ['free', 'square', 'circle'], shape: 'free', nameField: true, removeWhite: true, ...opts };
+  $('#cropTitle').textContent = opts.title || '裁剪贴纸';
+  $('#cropOk').textContent = opts.okText || '加入素材库';
+  $('#cropNameRow').hidden = !Crop.opts.nameField;
+  $('#cropName').value = opts.name || '';
+  $('#cropWhiteRow').hidden = !Crop.opts.removeWhite;
+  $('#cropRemoveWhite').checked = false;
+  document.querySelectorAll('#cropShapes [data-shape]').forEach((b) => { b.hidden = !Crop.opts.shapes.includes(b.dataset.shape); });
+  $('#cropShapeRow').hidden = Crop.opts.shapes.length < 2;
+  cropImg.src = src;
+  await cropImg.decode();
+  cropShowModal(true);
+  await new Promise((r) => requestAnimationFrame(r));          // 等图片按大小排好，再放裁剪框
+  const W = cropImg.clientWidth, H = cropImg.clientHeight;
+  Crop.box = { x: W * 0.08, y: H * 0.08, w: W * 0.84, h: H * 0.84 };
+  cropSetShape(Crop.opts.shape);
+  return new Promise((resolve) => { Crop.resolve = resolve; });
+}
+
+/* ---------- 54. “我的上传”贴纸 ---------- */
+function registerUserSticker(rec) {
+  STICKERS[`user-${rec.id}`] = {
+    kind: `user-${rec.id}`, cat: 'upload', label: rec.name || '我的贴纸', en: 'my upload',
+    svg: rasterSvg(rec.data, rec.w, rec.h), set: 'mine', user: true,
+  };
+}
+
+// 启动时从 IndexedDB 读出来；读完再画一遍纸面（旧页面上贴过的自己的贴纸这时才显示）
+async function loadUserStickers() {
+  try {
+    const recs = await ImageDB.allStickers();
+    recs.sort((a, b) => a.createdAt - b.createdAt).forEach(registerUserSticker);
+    if (recs.length) { renderStickerLibrary(); renderElements(); }
+  } catch (e) { /* 浏览器不支持 IndexedDB 时就没有“我的上传” */ }
+}
+
+$('#stickerUploadBtn').addEventListener('click', () => $('#stickerFile').click());
+$('#stickerFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  if (!file.type.startsWith('image/')) { toast('请选择图片文件（JPG、PNG、WebP）'); return; }
+  const url = URL.createObjectURL(file);
+  try {
+    const res = await openCropper(url, { name: file.name.replace(/\.[^.]+$/, '').slice(0, 20) });
+    if (!res) return;
+    const rec = { id: uid(), name: res.name || '我的贴纸', data: res.dataUrl, w: res.w, h: res.h, createdAt: Date.now() };
+    await ImageDB.putSticker(rec);
+    registerUserSticker(rec);
+    stickerCat = 'upload';
+    stickerQuery = '';
+    $('#stickerSearch').value = '';
+    renderStickerLibrary();
+    toast(`已加入素材库「我的上传」：${rec.name}，点一下就能贴到纸上`);
+  } catch (err) {
+    toast(err?.name === 'QuotaExceededError' ? '浏览器存储空间不够了，删掉几张旧贴纸再试' : '这张图片无法使用，换一张试试（iPhone 的 HEIC 照片请先转成 JPG）');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+});
+
+async function deleteUserSticker(kind) {
+  const s = STICKERS[kind];
+  if (!s) return;
+  const used = data.journals.reduce((n, j) => n + j.elements.filter((e) => e.kind === kind).length, 0);
+  const ok = await confirmDialog({
+    title: '删除这张贴纸？',
+    text: used ? `「${s.label}」已经贴在纸上 ${used} 处，删除后这些也会一起去掉。删除后无法恢复。` : `「${s.label}」会从素材库删除，删除后无法恢复。`,
+    okText: '删除',
+  });
+  if (!ok) return;
+  try { await ImageDB.removeSticker(kind.slice(5)); } catch (e) { toast('删除失败，请再试一次'); return; }
+  delete STICKERS[kind];
+  for (const j of data.journals) j.elements = j.elements.filter((e) => e.kind !== kind);
+  Store.save(data);
+  renderStickerLibrary();
+  renderElements();
+  renderInspector();
+  toast('已删除');
+}
+loadUserStickers();
+
+/* ============================================================
+   个人中心：头像、昵称、签名、我的记录、音乐设置、数据备份
+   ============================================================
+   网站没有服务器，“个人资料”和手账一样只存在这个浏览器里（settings.profile）。 */
+
+/* ---------- 55. 资料与头像 ---------- */
+const profileModal = $('#profileModal');
+function profile() {
+  const st = settings();
+  st.profile = { name: '', bio: '', avatar: '', ...(st.profile || {}) };
+  return st.profile;
+}
+
+// 头像：有照片显示照片，没有就显示名字的第一个字（没有名字显示“我”）
+function paintAvatar(el) {
+  const p = profile();
+  if (p.avatar) {
+    el.style.backgroundImage = `url("${p.avatar}")`;
+    el.textContent = '';
+  } else {
+    el.style.backgroundImage = '';
+    el.textContent = Array.from((p.name || '我').trim() || '我')[0];
+  }
+}
+function renderProfileButton() {
+  paintAvatar($('#profileBtn'));
+  const p = profile();
+  $('#profileBtn').title = p.name ? `${p.name} · 个人中心` : '个人中心';
+}
+
+/* ---------- 56. 我的记录（统计） ---------- */
+const dayKey = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+function renderProfileStats() {
+  const js = data.journals;
+  const els = js.flatMap((j) => j.elements);
+  const words = els.filter((e) => e.type === 'text').reduce((n, e) => n + (e.text.match(WORD_RE_COUNT)?.length || 0), 0);
+  const stickers = els.filter((e) => e.type !== 'text').length;
+
+  // 连续记录：从今天（今天还没写就从昨天）往前数，每天都有新建手账就算连续
+  const days = new Set(js.map((j) => dayKey(j.createdAt)));
+  let streak = 0;
+  const d = new Date();
+  if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
+  while (days.has(dayKey(d))) { streak++; d.setDate(d.getDate() - 1); }
+
+  const cards = [
+    [js.length, '本手账'],
+    [stickers, '张贴纸和印章'],
+    [words, '个英文单词'],
+    [streak, '天连续记录'],
+  ];
+  $('#profileStats').innerHTML = '';
+  for (const [n, label] of cards) {
+    const c = document.createElement('div');
+    c.className = 'stat-card';
+    c.innerHTML = `<b>${n}</b><span>${label}</span>`;
+    $('#profileStats').appendChild(c);
+  }
+
+  // 心情分布
+  const moodBox = $('#profileMoods');
+  moodBox.innerHTML = '';
+  const counts = {};
+  js.forEach((j) => { if (MOODS[j.mood]) counts[j.mood] = (counts[j.mood] || 0) + 1; });
+  moodBox.append('心情：');
+  if (!Object.keys(counts).length) moodBox.append('还没有打过卡（在“工具”里的心情打卡）');
+  for (const [k, n] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
+    const s = document.createElement('span');
+    s.className = 'inline-flex items-center gap-1';
+    s.innerHTML = `<span class="mood-dot" style="background:${MOODS[k].color}"></span>`;
+    s.append(`${MOODS[k].label} ${n}`);
+    moodBox.appendChild(s);
+  }
+
+  // 最常用的 3 张贴纸
+  const topBox = $('#profileTopStickers');
+  topBox.innerHTML = '';
+  const use = {};
+  els.forEach((e) => { if (e.type === 'sticker' && STICKERS[e.kind]) use[e.kind] = (use[e.kind] || 0) + 1; });
+  const top = Object.entries(use).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  topBox.append('最常用的贴纸：');
+  if (!top.length) topBox.append('还没有贴过贴纸');
+  for (const [kind, n] of top) {
+    const s = document.createElement('span');
+    s.className = 'top-sticker';
+    const img = new Image();
+    img.src = svgDataUrl(STICKERS[kind].svg);
+    img.alt = '';
+    s.append(img, `${STICKERS[kind].label} ×${n}`);
+    topBox.appendChild(s);
+  }
+
+  const first = Math.min(...js.map((j) => j.createdAt));
+  const passed = Math.floor((Date.now() - first) / 86400000) + 1;
+  $('#profileSince').textContent = `从 ${dayKey(first)} 开始记录，已经第 ${passed} 天`;
+}
+
+function openProfile() {
+  if (editingId) finishEdit();
+  select(null);
+  const p = profile();
+  $('#profileName').value = p.name;
+  $('#profileBio').value = p.bio;
+  paintAvatar($('#profileAvatar'));
+  renderProfileStats();
+  profileModal.classList.remove('hidden');
+  profileModal.classList.add('flex');
+}
+function closeProfile() {
+  profileModal.classList.add('hidden');
+  profileModal.classList.remove('flex');
+}
+
+$('#profileBtn').addEventListener('click', openProfile);
+$('#profileClose').addEventListener('click', closeProfile);
+profileModal.addEventListener('click', (e) => { if (e.target === profileModal) closeProfile(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !profileModal.classList.contains('hidden') && cropModal.classList.contains('hidden')
+      && $('#confirmModal').classList.contains('hidden')) closeProfile();
+});
+for (const [id, key] of [['#profileName', 'name'], ['#profileBio', 'bio']]) {
+  $(id).addEventListener('input', (e) => {
+    profile()[key] = e.target.value;
+    Store.save(data);
+    if (key === 'name') { renderProfileButton(); if (!profile().avatar) paintAvatar($('#profileAvatar')); }
+  });
+}
+
+// 换头像：选图片 → 圆形裁剪 → 存成 256px 的小图
+$('#profileAvatar').addEventListener('click', () => $('#avatarFile').click());
+$('#avatarFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  if (!file.type.startsWith('image/')) { toast('请选择图片文件（JPG、PNG、WebP）'); return; }
+  const url = URL.createObjectURL(file);
+  try {
+    const res = await openCropper(url, {
+      title: '裁剪头像', okText: '用作头像', shapes: ['circle'], shape: 'circle', nameField: false, removeWhite: false, maxSide: 256,
+    });
+    if (!res) return;
+    profile().avatar = res.dataUrl;
+    Store.save(data);
+    paintAvatar($('#profileAvatar'));
+    renderProfileButton();
+    toast('头像已更新');
+  } catch (err) {
+    toast('这张图片无法使用，换一张试试');
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+});
+
+$('#profileMusic').addEventListener('click', () => { closeProfile(); toggleMusicPanel(true); });
+
+/* ---------- 57. 数据备份 ----------
+   导出：手账数据 + 上传的背景图片 + 自己的贴纸，打包成一个 .json 文件下载。
+   导入：读回这个文件，替换现在的全部内容，然后刷新页面。 */
+$('#backupExport').addEventListener('click', async () => {
+  let images = [], stickers = [];
+  try { images = await ImageDB.all(); stickers = await ImageDB.allStickers(); } catch (e) { /* 没有 IndexedDB 就只备份手账 */ }
+  const backup = { app: 'little-days', version: 1, exportedAt: new Date().toISOString(), data, images, stickers };
+  const blob = new Blob([JSON.stringify(backup)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `little-days-备份-${dayKey(Date.now())}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  toast(`已导出备份：${data.journals.length} 本手账、${images.length} 张背景、${stickers.length} 张自己的贴纸`);
+});
+
+$('#backupImport').addEventListener('click', () => $('#backupFile').click());
+$('#backupFile').addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  let backup;
+  try {
+    backup = JSON.parse(await file.text());
+  } catch (err) { toast('这个文件读不出来，请选择“导出备份”得到的 .json 文件'); return; }
+  if (backup?.app !== 'little-days' || !Array.isArray(backup.data?.journals) || !backup.data.journals.length) {
+    toast('这不是 Little Days 的备份文件'); return;
+  }
+  const ok = await confirmDialog({
+    title: '用备份替换现在的内容？',
+    text: `备份里有 ${backup.data.journals.length} 本手账（导出于 ${String(backup.exportedAt || '').slice(0, 10)}）。导入后，现在这个浏览器里的手账会被备份替换，建议先把现在的内容也导出一份。`,
+    okText: '导入并替换',
+  });
+  if (!ok) return;
+  try {
+    for (const rec of backup.images || []) await ImageDB.put(rec);
+    for (const rec of backup.stickers || []) await ImageDB.putSticker(rec);
+  } catch (err) { /* 图片恢复失败不影响手账本身 */ }
+  if (!Store.save(backup.data)) return;
+  toast('导入成功，正在刷新…');
+  setTimeout(() => location.reload(), 600);
+});
+
+renderProfileButton();
 
 /* ---------- 启动（放在最后：上面所有函数和常量都准备好之后再渲染） ---------- */
 appReady = true;

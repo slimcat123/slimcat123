@@ -640,3 +640,125 @@ body.has-selection #addTextSide { display: none; }
 .lock-banner button { padding: 3px 10px; border-radius: 9999px; background: #fff; border: 1px solid #e7cf9f; font-weight: 700; color: #7a5a2a; }
 .lock-banner button:hover { background: #fff7e8; }
 #inspectorBody.is-locked > :not(.lock-banner):not(.arrange-box) { opacity: .45; pointer-events: none; }
+
+/* ============================================================
+   背景音乐 · 自己上传贴纸（裁剪） · 个人中心
+   ============================================================ */
+
+/* 顶栏音乐按钮：正在播放时变成薄荷绿，并且轻轻跳动 */
+#musicBtn.is-playing { color: #45734f; background: #f1f7f2; }
+#musicBtn.is-playing svg { animation: music-bob 1.6s ease-in-out infinite; }
+@keyframes music-bob { 50% { transform: translateY(-2px) rotate(-6deg); } }
+@media (prefers-reduced-motion: reduce) { #musicBtn.is-playing svg { animation: none; } }
+
+/* 音乐下拉面板 */
+.music-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 260px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 16px 40px -14px rgba(40, 50, 40, .35), 0 0 0 1px rgba(0, 0, 0, .05);
+}
+.track-btn {
+  border-radius: 10px;
+  border: 1px solid #e6efe8;
+  padding: 6px 8px;
+  font-size: 12px;
+  text-align: left;
+  background: #fff;
+}
+.track-btn:hover { border-color: #a9cdb1; }
+.track-btn[aria-pressed="true"] { border-color: #6fa57b; background: #f1f7f2; color: #2f4d36; font-weight: 700; }
+
+/* 开关 */
+.switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 9999px;
+  background: #d9d4cc;
+  transition: background .15s;
+  flex-shrink: 0;
+}
+.switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+  transition: transform .15s;
+}
+.switch[aria-checked="true"] { background: #6fa57b; }
+.switch[aria-checked="true"] span { transform: translateX(18px); }
+
+/* 头像（顶栏小圆、个人中心大圆）：有照片显示照片，没有就显示名字的第一个字 */
+.avatar-btn, .avatar-lg {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #dcebdf center / cover no-repeat;
+  color: #2f4d36;
+  font-weight: 700;
+}
+.avatar-btn { width: 32px; height: 32px; font-size: 14px; margin-left: 4px; box-shadow: 0 0 0 2px #fff, 0 0 0 3px #dcebdf; }
+.avatar-btn:hover { box-shadow: 0 0 0 2px #fff, 0 0 0 3px #6fa57b; }
+.avatar-lg { width: 84px; height: 84px; font-size: 32px; box-shadow: 0 0 0 4px #fff; position: relative; }
+.avatar-lg::after {
+  content: '换头像';
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 3px 0 4px;
+  background: rgba(47, 43, 39, .55);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0;
+  transition: opacity .15s;
+}
+.avatar-lg:hover::after, .avatar-lg:focus-visible::after { opacity: 1; }
+
+/* 个人中心统计卡片 */
+.stat-card { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: #fbf8f3; }
+.stat-card b { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; color: #2f2b27; }
+.stat-card span { font-size: 12px; color: #6f685f; }
+.top-sticker { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 3px; border-radius: 9999px; background: #fbf8f3; color: #4a443e; }
+.top-sticker img { width: 26px; height: 26px; }
+
+/* 裁剪区：图片按比例缩小放进来，框外半透明遮住 */
+.crop-stage { position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; line-height: 0;
+  background: repeating-conic-gradient(#efeae1 0 25%, #fff 0 50%) 0 0 / 16px 16px; }
+.crop-stage img { display: block; max-width: min(460px, 70vw); max-height: 60vh; pointer-events: none; }
+.crop-box {
+  position: absolute;
+  cursor: move;
+  border: 2px solid #fff;
+  outline: 1px solid rgba(0, 0, 0, .25);
+  box-shadow: 0 0 0 9999px rgba(30, 26, 22, .5);
+}
+.crop-box.is-circle { border-radius: 50%; }
+.crop-h { position: absolute; width: 16px; height: 16px; border-radius: 4px; background: #fff; border: 2px solid #6fa57b; }
+.crop-h[data-h="nw"] { left: -9px; top: -9px; cursor: nwse-resize; }
+.crop-h[data-h="ne"] { right: -9px; top: -9px; cursor: nesw-resize; }
+.crop-h[data-h="sw"] { left: -9px; bottom: -9px; cursor: nesw-resize; }
+.crop-h[data-h="se"] { right: -9px; bottom: -9px; cursor: nwse-resize; }
+#cropShapes .seg-btn[aria-pressed="true"] { background: #fff; }
+
+/* “我的上传”贴纸：右上角的删除按钮（复用背景图片的 .bg-del 样式） */
+.user-sticker { position: relative; }
+.user-sticker > .sticker-btn { width: 100%; }
+.user-sticker:hover .bg-del, .user-sticker:focus-within .bg-del { display: block; }
+
+/* 确认弹窗要盖在个人中心、裁剪弹窗上面（比如“导入备份”“删除贴纸”的确认） */
+#confirmModal { z-index: 70; }

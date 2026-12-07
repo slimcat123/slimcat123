@@ -1501,14 +1501,15 @@ if (INS) {
 // 另外 4 种 ins 风（ai-assets/ins-styles.js）：韩系蜡笔、复古拼贴、莫兰迪水彩、黑白线稿
 // 随机混搭素材（ai-assets/ins-mix.js）：每个元素只画一张，按元素挑了最合适的风格，归到对应风格里
 // 圣诞节像素风贴纸（ai-assets/xmas-pixel.js）：风格“像素”，分类“节日”
-for (const s of [...(window.INS_STYLES?.stickers || []), ...(window.INS_MIX?.stickers || []), ...(window.XMAS_PIXEL?.stickers || [])]) {
+// 日系昭和、欧式古董、水墨写意（ai-assets/world-styles.js）
+for (const s of [...(window.INS_STYLES?.stickers || []), ...(window.INS_MIX?.stickers || []), ...(window.XMAS_PIXEL?.stickers || []), ...(window.WORLD_STYLES?.stickers || [])]) {
   STICKERS[s.kind] = { kind: s.kind, cat: s.cat, label: s.label, en: s.en, svg: rasterSvg(s.src, 400, 400), set: s.set };
 }
-const INS_STYLE_NAMES = { korean: '韩系蜡笔', vintage: '复古拼贴', watercolor: '莫兰迪水彩', line: '黑白线稿', pixel: '像素' };
+const INS_STYLE_NAMES = { korean: '韩系蜡笔', vintage: '复古拼贴', watercolor: '莫兰迪水彩', line: '黑白线稿', pixel: '像素', showa: '日系昭和', antique: '欧式古董', ink: '水墨写意' };
 // 每种风格的代表色（风格按钮上的小圆点）
 const STYLE_DOTS = {
-  ins: '#dcc6a4', korean: '#f4a6c0', vintage: '#b5553a', watercolor: '#9fb5a8', line: '#2f2b27', pixel: '#c8372d',
-  all: 'conic-gradient(#dcc6a4 0 17%, #f4a6c0 0 33%, #b5553a 0 50%, #9fb5a8 0 67%, #2f2b27 0 83%, #c8372d 0)',
+  ins: '#dcc6a4', korean: '#f4a6c0', vintage: '#b5553a', watercolor: '#9fb5a8', line: '#2f2b27', pixel: '#c8372d', showa: '#e0533b', antique: '#a88a5a', ink: '#4a4a48',
+  all: 'conic-gradient(#dcc6a4 0 12%, #f4a6c0 0 24%, #b5553a 0 36%, #9fb5a8 0 48%, #2f2b27 0 60%, #c8372d 0 70%, #e0533b 0 80%, #a88a5a 0 90%, #4a4a48 0)',
 };
 const aiIcon = (type, key) => (STICKERS[`ai-icon-${type}-${key}`] ? `ai-icon-${type}-${key}` : null);
 

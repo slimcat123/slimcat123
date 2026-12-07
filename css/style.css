@@ -797,3 +797,9 @@ body.has-selection #addTextSide { display: none; }
     background: #6fa57b;
   }
 }
+
+/* 手机顶栏：图标按钮小一号（32px），一行放得下 */
+@media (max-width: 639.98px) {
+  header .icon-btn { width: 32px; height: 32px; }
+  header .avatar-btn { width: 30px; height: 30px; margin-left: 2px; }
+}

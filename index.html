@@ -27,14 +27,15 @@
     <!-- ⑤ 顶栏：Logo、当前手账标题、画布操作按钮 -->
     <!-- relative z-30：顶栏自成一层，盖在下面的画布和属性面板上面，这样音乐面板这类下拉框不会被挡住；
          手机侧边栏（z-40）和弹窗（z-50）仍然在它上面 -->
-    <header class="relative z-30 flex h-14 shrink-0 items-center gap-3 border-b border-mint-100 bg-white/80 px-4 backdrop-blur">
+    <!-- 手机（窄于 640px）：间距更紧、Logo 更小、隐藏“重做”“清空”，保证一行放得下，不把页面撑宽 -->
+    <header class="relative z-30 flex h-14 shrink-0 items-center gap-1.5 border-b border-mint-100 bg-white/80 px-2 backdrop-blur sm:gap-3 sm:px-4">
       <!-- 手机上打开侧边栏的按钮（桌面隐藏） -->
       <button id="sidebarOpen" type="button" class="icon-btn lg:hidden" aria-label="打开侧边栏" aria-controls="sidebar" aria-expanded="false">
         <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
 
       <div class="flex items-baseline gap-2">
-        <span class="font-hand text-3xl font-bold leading-none text-mint-700">Little Days</span>
+        <span class="whitespace-nowrap font-hand text-2xl font-bold leading-none text-mint-700 sm:text-3xl">Little Days</span>
         <span class="hidden text-xs text-ink-soft sm:inline">电子手账</span>
       </div>
 
@@ -43,16 +44,16 @@
       <h1 id="topTitle" class="hidden min-w-0 truncate text-sm font-medium md:block"></h1>
 
       <!-- 右侧工具按钮：后续模块逐个接上功能，现在先占位 -->
-      <div class="ml-auto flex items-center gap-1.5">
+      <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
         <!-- 窄屏没有右侧面板，在顶栏放一个“加文字”入口 -->
-        <button type="button" id="addTextTop" class="chip-btn xl:hidden" aria-label="添加文字块">＋ 文字</button>
+        <button type="button" id="addTextTop" class="chip-btn whitespace-nowrap xl:hidden" aria-label="添加文字块">＋ 文字</button>
         <button type="button" id="undoBtn" class="icon-btn" title="撤销（Ctrl/⌘ + Z）" aria-label="撤销">
           <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
-        <button type="button" id="redoBtn" class="icon-btn" title="重做（Ctrl/⌘ + Shift + Z）" aria-label="重做">
+        <button type="button" id="redoBtn" class="icon-btn hidden sm:inline-grid" title="重做（Ctrl/⌘ + Shift + Z）" aria-label="重做">
           <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
-        <button type="button" id="clearBtn" class="icon-btn" title="清空当前页" aria-label="清空当前页">
+        <button type="button" id="clearBtn" class="icon-btn hidden sm:inline-grid" title="清空当前页" aria-label="清空当前页">
           <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         <!-- 背景音乐（八音盒）：点按钮打开小面板，开关、音量、曲目 -->
@@ -78,8 +79,8 @@
         </div>
         <!-- 个人中心：头像按钮 -->
         <button type="button" id="profileBtn" class="avatar-btn" title="个人中心" aria-label="个人中心"></button>
-        <button type="button" id="exportBtn" class="ml-1 rounded-full bg-mint-500 px-4 py-1.5 text-sm font-medium text-white hover:bg-mint-700">
-          导出图片
+        <button type="button" id="exportBtn" class="ml-1 whitespace-nowrap rounded-full bg-mint-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-mint-700 sm:px-4">
+          <span class="sm:hidden">导出</span><span class="hidden sm:inline">导出图片</span>
         </button>
       </div>
     </header>

@@ -27,7 +27,8 @@
   --vh: 100vh;
   /* 书的尺寸：右页的宽由纸张比例 --ar 决定（app.js 写入），左页用剩下的地方 */
   --ar: .70704;
-  --ph: calc(var(--vh) - 98px);
+  --note: 0px;   /* 顶上那条提示占的高度（app.js 写入） */
+  --ph: calc(var(--vh) - 98px - var(--note));
   --lmin: 420px;
   --rw: max(min(calc(var(--ph) * var(--ar)), calc(100vw - var(--lmin) - 90px)), 380px);
   --lw: clamp(var(--lmin), calc(100vw - var(--rw) - 90px), 640px);
@@ -46,6 +47,13 @@ body {
 }
 button { touch-action: manipulation; }
 .sprite { position: absolute; }
+/* 手账记录读不出来的提示 */
+body.has-notice { grid-template-rows: 60px auto minmax(0, 1fr); }
+.data-notice { display: flex; justify-content: center; padding: 0 12px 10px; }
+.data-notice[hidden], .data-notice button[hidden] { display: none; }
+.data-notice .card { display: flex; align-items: center; gap: 16px; max-width: 780px; padding: 14px 20px; box-shadow: var(--double); }
+.data-notice p { font-size: 14px; line-height: 1.6; }
+.data-notice button { flex: none; min-height: 44px; }
 .ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: #cdbfd2; color: var(--ink); }
@@ -512,7 +520,8 @@ input[type="range"]:disabled { opacity: .5; cursor: default; }
 /* ---------- 12. 手机：纸在上半屏，面板从下面升起半屏，索引变成底栏 ---------- */
 @media (max-width: 820px), (max-height: 520px) {
   :root { --bar: calc(60px + env(safe-area-inset-bottom)); --sheet-h: min(48vh, 430px); --cover: 0px; }
-  body { grid-template-rows: 58px minmax(0, 1fr); }
+  body { grid-template-rows: 58px minmax(0, 1fr); } body.has-notice { grid-template-rows: 58px auto minmax(0, 1fr); }
+  .data-notice { padding: 0 8px 8px; } .data-notice .card { gap: 10px; padding: 12px 14px; }
   .d-only { display: none; }
   .top { padding: 0 8px 0 6px; gap: 0; }
   .logo { display: none; }
@@ -582,7 +591,7 @@ input[type="range"]:disabled { opacity: .5; cursor: default; }
 }
 /* 横过来的手机：面板放右半边 */
 @media (max-height: 520px) and (min-width: 560px) {
-  :root { --bar: 48px; } body { grid-template-rows: 50px minmax(0, 1fr); }
+  :root { --bar: 48px; } body { grid-template-rows: 50px minmax(0, 1fr); } body.has-notice { grid-template-rows: 50px auto minmax(0, 1fr); }
   body { --cover: 0px !important; } .sidebar-open .right, .slip-open .right { right: 50%; }
   .left, .book > .slip { left: 50%; height: auto; top: 0; }
   .sidebar-open .toast, .slip-open .toast { left: 25%; top: 56px; max-width: calc(50vw - 24px); }   /* 提示浮在左半边的纸上，不盖住面板 */ .index button { height: 48px; } .sidebar-open .index [aria-selected="true"] { height: 42px; }

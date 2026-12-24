@@ -187,19 +187,47 @@ try { localStorage.removeItem('littledays.theme'); } catch (e) { /* 忽略 */ }
 const STORE_KEY = 'littledays.v1';
 const DEFAULT_TITLE = 'Untitled day';
 const NEW_PAPER = 'sheet';
+const ASIDE_PREFIX = STORE_KEY + '.unreadable-';        // 读不出来的原文另存在这里，只增不删
+const NOTICE_KEY = 'littledays.unreadableNotice';       // 主人还没关掉“已另存”的提示
+let keepOriginal = false;                               // 原文读不出来又没能另存：这一页不再写手账记录
+
+// 读得出来、像手账数据才返回它：列表里要有手账，每一本、每一个元素都得是对象
+function parseData(raw) {
+  const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  try {
+    const d = JSON.parse(raw);
+    const ok = isObj(d) && Array.isArray(d.journals) && d.journals.length > 0 && d.journals.every((j) =>
+      isObj(j) && (j.elements == null || (Array.isArray(j.elements) && j.elements.every(isObj))));
+    return ok ? d : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// 把原文一字不差另存一份，读回来核对一致才算数；同样的内容已经存过就不再存
+function setAside(raw) {
+  try {
+    if (Object.keys(localStorage).some((k) => k.startsWith(ASIDE_PREFIX) && localStorage.getItem(k) === raw)) return true;
+    let n = Date.now();
+    while (localStorage.getItem(ASIDE_PREFIX + n) !== null) n++;
+    localStorage.setItem(ASIDE_PREFIX + n, raw);
+    if (localStorage.getItem(ASIDE_PREFIX + n) === raw) return true;
+    localStorage.removeItem(ASIDE_PREFIX + n);          // 存走样的这份是刚写的，撤掉
+  } catch (e) { /* 空间不够或存储报错 */ }
+  return false;
+}
 
 const Store = {
   load() {
     try {
       const raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw);
-      return parsed && Array.isArray(parsed.journals) ? parsed : null;
+      return raw ? parseData(raw) : null;
     } catch (e) {
       return null;
     }
   },
   save(value) {
+    if (keepOriginal) return false;
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(value));
       return true;
@@ -225,9 +253,44 @@ function createJournal(title = DEFAULT_TITLE) {
 }
 
 /* ---------- 7. 启动时读取数据 ----------
-   第一次打开（或数据损坏）时，自动建一本示例手账。 */
+   第一次打开时，自动建一本示例手账。
+   存着东西但读不出来时，先把原文另存，存好了才新建；存不了就不写，原记录原样留着。 */
+const dataNotice = $('#dataNotice');
+function showDataNotice(text, closable) {
+  dataNotice.querySelector('p').textContent = text;
+  dataNotice.querySelector('button').hidden = !closable;
+  dataNotice.hidden = false;
+  document.body.classList.add('has-notice');
+}
+dataNotice.querySelector('button').addEventListener('click', () => {
+  try { localStorage.removeItem(NOTICE_KEY); } catch (e) { /* 忽略 */ }
+  dataNotice.hidden = true;
+  document.body.classList.remove('has-notice');
+});
+// 提示占掉多高，书就矮多少
+new ResizeObserver(() => document.documentElement.style.setProperty('--note', `${dataNotice.offsetHeight}px`)).observe(dataNotice);
+
 let data = Store.load();
-if (!data || data.journals.length === 0) {
+let showAsideNotice = false;
+if (!data) {
+  let raw = null;
+  try { raw = localStorage.getItem(STORE_KEY); } catch (e) { /* 存储被禁用 */ }
+  if (raw !== null) {
+    if (setAside(raw)) {
+      showAsideNotice = true;
+      try { localStorage.setItem(NOTICE_KEY, '1'); } catch (e) { /* 这次照样提示 */ }
+    } else {
+      keepOriginal = true;
+    }
+  }
+}
+try { showAsideNotice ||= localStorage.getItem(NOTICE_KEY) === '1'; } catch (e) { /* 忽略 */ }
+if (keepOriginal) {
+  showDataNotice('手账记录读不出来，也没能再存一份。之前的内容还在，没有动过。现在的修改不会保存，请先不要清理浏览器数据。', false);
+} else if (showAsideNotice) {
+  showDataNotice('手账记录读不出来了。之前的内容已经单独存好，没有删掉。请先不要清理浏览器数据。', true);
+}
+if (!data) {
   const first = createJournal('My first page');
   data = { version: 1, currentId: first.id, journals: [first] };
   Store.save(data);
@@ -490,7 +553,12 @@ function confirmDialog({ title, text, okText = '确定' }) {
 window.addEventListener('storage', (e) => {
   if (e.key !== STORE_KEY) return;
   const fresh = Store.load();
-  if (!fresh || fresh.journals.length === 0) return;
+  if (!fresh) return;
+  // 别的页面把读不出来的记录换成了一本不相干的新手账，本页手里还是完好的：写回去
+  if (e.oldValue !== null && !parseData(e.oldValue) && !fresh.journals.some((j) => data.journals.some((m) => m.id === j.id))) {
+    Store.save(data);
+    return;
+  }
   data = fresh;
   if (!data.journals.some((j) => j.id === data.currentId)) data.currentId = sortedJournals()[0].id;
   resetAllHistory();   // 别的标签页改了数据，本页的撤销记录已经对不上，清掉
@@ -4178,6 +4246,7 @@ $('#backupFile').addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   e.target.value = '';
   if (!file) return;
+  if (keepOriginal) { toast('之前的手账记录还没存好，现在不能导入备份'); return; }
   let backup;
   try {
     backup = JSON.parse(await file.text());

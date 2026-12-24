@@ -680,6 +680,7 @@ function removeElement(id, { silent = false } = {}) {
 function startEdit(id) {
   const item = findEl(id);
   if (!item || item.type !== 'text') return;
+  if (item.locked) { toast('这个元素已固定，先解除才能改字'); return; }
   if (editingId === id) { $('#textEditor')?.focus(); return; }
   if (editingId && editingId !== id) finishEdit();
   editingId = id;
@@ -889,9 +890,11 @@ function selectBelow(x, y, currentId) {
 // 双击文字块：编辑；双击空白处：在那里新建文字块
 layer.addEventListener('dblclick', (e) => {
   clearTimeout(cycleTimer);                  // 双击是要编辑，不是要选下面那层
-  const node = e.target.closest('.el-text');
+  // 按下时用了 setPointerCapture，双击事件的 target 会变成整个元素层，要按坐标找真正点到的元素
+  const hit = document.elementFromPoint(e.clientX, e.clientY) || e.target;
+  const node = hit.closest('.el-text');
   if (node) { startEdit(node.dataset.id); return; }
-  if (e.target.closest('.el')) return;
+  if (hit.closest('.el')) return;
   const rect = page.getBoundingClientRect();
   addText((e.clientX - rect.left) / scale - 10, (e.clientY - rect.top) / scale - 24);
 });
@@ -1043,6 +1046,8 @@ function renderInspector() {
   const item = selectedId ? findEl(selectedId) : null;
   if (!item) return;                    // 没有选中元素时整块面板都收起来
   inspectorBody.className = `props props-${item.type}`;
+  if (inspectorBody.dataset.id !== item.id) inspectorBody.scrollTop = 0;   // 换了一个元素，从头看起
+  inspectorBody.dataset.id = item.id;
   setUserText($('#slipName'), item.type === 'text' ? '文字块' : stickerInfo(item)?.label || '');
   if (item.type === 'text') buildTextInspector(item);
   if (item.type === 'sticker' || item.type === 'stamp') buildStickerInspector(item);
@@ -1765,6 +1770,7 @@ function addSticker(kind, cx, cy) {
 }
 
 /* ---------- 28. 贴纸的属性面板：大小、角度、删除 ---------- */
+let stampOptsOpen = false;   // 印章的样式选项是不是展开着
 function buildStickerInspector(item) {
   inspectorBody.innerHTML = `
     <header class="p-h"><span id="insStickerPreview" class="p-pic"></span>
@@ -1805,8 +1811,12 @@ function buildStickerInspector(item) {
   $('#insRotSlot').replaceWith(buildRotateControl(item, (patch) => { update(patch); positionToolbar(); }));
   // 选中的是印章：可以直接改样式、底色、线稿、做旧、颜色、天气
   if (item.type === 'stamp') {
-    const box = document.createElement('div');
+    // 样式、天气、颜色收在一行里，点开才展开，平时不占贴纸的地方；这次打开后一直记着
+    const box = document.createElement('details');
     box.className = 'p-stamp';
+    box.open = stampOptsOpen;
+    box.innerHTML = `<summary>换天气、样式、底色、做旧、颜色${ico('chev')}</summary>`;
+    box.addEventListener('toggle', () => { stampOptsOpen = box.open; });
     inspectorBody.appendChild(box);
     const weatherRow = document.createElement('div');
     weatherRow.className = 'wx';
@@ -3767,8 +3777,9 @@ function renderMusicPanel() {
     b.textContent = tr.label;
     b.setAttribute('aria-pressed', String(m.track === key));
     b.addEventListener('click', () => {
-      m.track = key;
-      m.on = true;                               // 选了曲目就直接开始播放
+      const now = musicSettings();               // 每次都要重新取：调过音量以后，画面板时的那个 m 已经是旧的
+      now.track = key;
+      now.on = true;                             // 选了曲目就直接开始播放
       Store.save(data);
       MusicBox.start(key);
       renderMusicPanel();

@@ -216,7 +216,7 @@ input[type="range"]:disabled { opacity: .5; cursor: default; }
 .sty[aria-pressed="true"]::after { font-style: italic; }
 /* 分类 */
 .lib-cats { display: flex; flex-wrap: wrap; margin: 7px 36px 0 0; padding: 3px 0; border: solid var(--ink); border-width: 1px 0; }
-.cat-tab { min-height: 26px; padding: 0 7px; font-size: 13.5px; white-space: nowrap; }
+.cat-tab { min-height: 26px; padding: 0 5.5px; font-size: 13.5px; white-space: nowrap; }
 .cat-tab + .cat-tab { box-shadow: inset 1px 0 0 -0px var(--line); }
 .cat-tab:first-child { padding-left: 1px; }
 .cat-tab:hover { color: var(--accent); }
@@ -505,7 +505,7 @@ input[type="range"]:disabled { opacity: .5; cursor: default; }
 
 /* ---------- 12. 手机：纸在上半屏，面板从下面升起半屏，索引变成底栏 ---------- */
 @media (max-width: 820px), (max-height: 520px) {
-  :root { --bar: calc(60px + env(safe-area-inset-bottom)); --sheet-h: min(54vh, 460px); --cover: 0px; }
+  :root { --bar: calc(60px + env(safe-area-inset-bottom)); --sheet-h: min(48vh, 430px); --cover: 0px; }
   body { grid-template-rows: 58px minmax(0, 1fr); }
   .d-only { display: none; }
   .top { padding: 0 8px 0 6px; gap: 0; }

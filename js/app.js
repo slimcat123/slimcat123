@@ -2815,7 +2815,7 @@ function addStamp() {
   renderElements();
   renderInspector();
   setSidebar(false);
-  toast('盖好了：可以拖动、缩放、旋转，右侧还能改样式');
+  toast('盖好了：可以拖动、缩放、旋转，在属性里还能换样式');
 }
 $('#stampBtn').addEventListener('click', addStamp);
 

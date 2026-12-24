@@ -52,7 +52,6 @@ const isNarrow = () => PHONE_MQ.matches;
    zoom = 'fit' 时自动适应窗口；也可以手动放大缩小（底部按钮，或按住 Ctrl/⌘ 滚动滚轮）。 */
 let scale = 1;
 let zoom = 'fit';
-let appReady = false;   // 整个脚本加载完才设为 true
 const ZOOM_MIN = 0.2;
 const ZOOM_MAX = 3;
 const FIT_MAX = 2;        // “适应窗口”最多放大到 2 倍（小纸张也能铺满右页）
@@ -71,14 +70,13 @@ function fitPage() {
   page.style.width = `${PAGE_W}px`;
   page.style.height = `${PAGE_H}px`;
   page.style.transform = `scale(${scale})`;
-  // 选中框的拖柄、浮动工具条在纸面里会跟着一起缩放，用 --inv 抵消，让它们在屏幕上始终一样大
+  // 选中框的拖柄在纸面里会跟着一起缩放，用 --inv 抵消，让它们在屏幕上始终一样大
   page.style.setProperty('--inv', String(1 / scale));
   frame.style.width  = `${PAGE_W * scale}px`;
   frame.style.height = `${PAGE_H * scale}px`;
   zoomLabel.textContent = `${Math.round(scale * 100)}%`;
   // 纸比右页小（横版、书签这类）时，给纸加一圈影子，看得出纸边在哪里
   page.classList.toggle('is-loose', viewport.clientWidth - PAGE_W * scale > 6 || viewport.clientHeight - PAGE_H * scale > 6);
-  if (appReady) positionToolbar();   // 页面还在加载时不定位工具条（那时选中状态还不存在）
 }
 
 function setZoom(next, anchor) {
@@ -563,7 +561,6 @@ function refreshSelection() {
     // 四个角外侧的旋转感应区（看不见）：鼠标移到角的外面会变成旋转箭头，按住拖动即可旋转
     for (const c of ['nw', 'ne', 'sw', 'se']) addHandle(node, `handle h-rotzone h-rz-${c}`, '拖动旋转');
   });
-  renderToolbar();
   syncSlip();
 }
 
@@ -771,6 +768,7 @@ let drag = null;
 
 let lastMoved = false;    // 刚才那一下是拖动还是点
 let cycleTimer = null;   // “再点一下选中下面那层”的延时，双击时会被取消
+let cycledId = null;     // 刚才“再点一下”选到的那个；在同一处接着点，就从它继续往下
 
 layer.addEventListener('pointerdown', (e) => {
   if (e.button > 0) return;
@@ -783,6 +781,11 @@ layer.addEventListener('pointerdown', (e) => {
   if (!item) return;
   if (editingId) finishEdit();
   const wasSelected = selectedId === item.id;
+  const slipOpen = document.body.classList.contains('slip-open');   // 手机上贴纸面板开着时，选中了也没有打开属性
+  // 三层以上叠在一起时，点到的总是最上面那个，要记得刚才已经往下选到哪一层
+  const from = wasSelected ? item.id
+    : cycledId && cycledId === selectedId && document.elementsFromPoint(e.clientX, e.clientY).includes(elNodes.get(cycledId)) ? cycledId : null;
+  cycledId = null;
   if (!wasSelected) select(item.id);
   const cls = e.target.classList;
   const mode = item.locked ? 'none'
@@ -794,14 +797,13 @@ layer.addEventListener('pointerdown', (e) => {
   const r = node.getBoundingClientRect();
   const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
   drag = {
-    id: item.id, mode, wasSelected,
+    id: item.id, mode, wasSelected, slipOpen, from,
     sx: e.clientX, sy: e.clientY, cx, cy,
     ox: item.x, oy: item.y, ow: item.w, osize: item.size, orot: item.rot || 0,
     d0: Math.hypot(e.clientX - cx, e.clientY - cy) || 1,
     a0: Math.atan2(e.clientY - cy, e.clientX - cx),
     moved: false,
   };
-  if (mode !== 'move' && mode !== 'none') page.classList.add('is-transforming');
   layer.setPointerCapture(e.pointerId);
   e.preventDefault();
 });
@@ -813,10 +815,7 @@ layer.addEventListener('pointermove', (e) => {
   if (!item || !node) return;
   const dx = (e.clientX - drag.sx) / scale;
   const dy = (e.clientY - drag.sy) / scale;
-  if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 2) {
-    drag.moved = true;
-    page.classList.add('is-transforming');   // 拖动时先藏起工具条，松手再出现
-  }
+  if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
   if (!drag.moved) return;
 
   if (drag.mode === 'move') {
@@ -853,19 +852,17 @@ const endDrag = (e) => {
   const d = drag;
   drag = null;
   lastMoved = d.moved;
-  page.classList.remove('is-transforming');
   hideRotBadge();
   if (d.moved) {
     commit();
-    positionToolbar();
     return;
   }
-  if (d.mode === 'none' && e?.type === 'pointerup' && !d.wasSelected) toast('这个元素已固定，点工具条上的锁可以解除');
-  // 没有拖动、而且它本来就是选中的：再点一下 → 选中重叠在它下面的那一个
-  if (d.wasSelected && e?.type === 'pointerup') {
+  if (d.mode === 'none' && e?.type === 'pointerup' && !d.wasSelected) toast('这个元素已固定，在属性里点“解除”就能修改');
+  // 没有拖动、而且它本来就是选中的：再点一下 → 选中重叠在它下面的那一个。属性还没打开时，这一下只是打开它的属性
+  if (d.from && d.slipOpen && e?.type === 'pointerup') {
     const x = e.clientX, y = e.clientY;
     clearTimeout(cycleTimer);
-    cycleTimer = setTimeout(() => selectBelow(x, y, d.id), 260);
+    cycleTimer = setTimeout(() => selectBelow(x, y, d.from), 260);
   }
 };
 layer.addEventListener('pointerup', endDrag);
@@ -887,7 +884,9 @@ function selectBelow(x, y, currentId) {
   if (stack.length < 2) return;
   const i = stack.findIndex((n) => n.dataset.id === currentId);
   const next = stack[(i + 1) % stack.length];
+  if (next.dataset.id === selectedId) return;   // 到底了，回到最上面：按下时已经选中它了
   select(next.dataset.id);
+  cycledId = selectedId;
   const it = findEl(next.dataset.id);
   const name = it.type === 'text' ? '文字块' : (stickerInfo(it)?.label || '贴纸');
   toast(`已选中下面一层的「${name}」，再点一次继续往下`);
@@ -928,7 +927,7 @@ document.addEventListener('keydown', (e) => {
   const step = e.shiftKey ? 10 : 2;
   const isMoveKey = e.key.startsWith('Arrow');
   if (item.locked && (isMoveKey || e.key === 'Delete' || e.key === 'Backspace')) {
-    toast('这个元素已固定，按 Ctrl/⌘+L 或点工具条上的锁解除');
+    toast('这个元素已固定，按 Ctrl/⌘+L 或在属性里点“解除”');
     e.preventDefault();
     return;
   }
@@ -965,7 +964,6 @@ function rotateBy(item, delta) {
   if (node) applyElStyle(node, item);
   commit(current(), { group: `rot:${item.id}` });
   syncRotSlider(item);
-  positionToolbar();
 }
 
 let rotBadge = null;
@@ -1055,6 +1053,7 @@ function renderInspector() {
   if (inspectorBody.dataset.id !== item.id) inspectorBody.scrollTop = 0;   // 换了一个元素，从头看起
   inspectorBody.dataset.id = item.id;
   setUserText($('#slipName'), item.type === 'text' ? '文字块' : stickerInfo(item)?.label || '');
+  $('#stripUnlock').hidden = !item.locked;
   if (item.type === 'text') buildTextInspector(item);
   if (item.type === 'sticker' || item.type === 'stamp') buildStickerInspector(item);
   inspectorBody.classList.toggle('is-locked', !!item.locked);
@@ -1168,7 +1167,6 @@ function buildTextInspector(item) {
     const ed = $('#textEditor');
     if (ed && editingId === item.id) applyTextStyle(ed, item);
     commit(current(), { group: `rot:${item.id}` });
-    positionToolbar();
   }));
 
   // 拼写提示
@@ -1494,7 +1492,6 @@ function applyStickerStyle(node, item) {
     img.style.transform = item.flip ? 'scaleX(-1)' : '';   // 水平翻转只翻图片，拖柄不跟着翻
     img.style.opacity = item.opacity ?? 1;                 // 透明度也只作用在图片上
   }
-  if (item.id === selectedId) positionToolbar();
 }
 
 /* ---------- 26. 侧边栏素材库 ----------
@@ -1829,7 +1826,7 @@ function buildStickerInspector(item) {
   op.addEventListener('input', () => { update({ opacity: +op.value / 100 }); showOp(); });
   if (item.locked) op.disabled = true;
 
-  $('#insRotSlot').replaceWith(buildRotateControl(item, (patch) => { update(patch); positionToolbar(); }));
+  $('#insRotSlot').replaceWith(buildRotateControl(item, update));
   // 选中的是印章：可以直接改样式、底色、线稿、做旧、颜色、天气
   if (item.type === 'stamp') {
     // 样式、天气、颜色收在一行里，点开才展开，平时不占贴纸的地方；这次打开后一直记着
@@ -2095,12 +2092,12 @@ function appendArrangeControls(item) {   // 外框带 arrange-box：固定后这
     <div class="p-main">
       ${item.type === 'text' ? btn('id="insEdit"', 'edit', '改字', '也可以双击文字') : ''}
       ${btn('data-dup', 'copy', '复制', '复制一份（Ctrl/⌘+D）')}
-      ${item.type === 'text' ? '' : btn('data-flip', 'flip', '翻转', '水平翻转', item.flip ? 'on' : '')}
-      ${btn('data-lock', 'lock', item.locked ? '解除' : '固定', item.locked ? '解除固定' : '固定位置，防止误拖（Ctrl/⌘+L）', item.locked ? 'on' : '')}
-      ${btn('id="insDelete"', 'trash', '删除', '删除（Delete）', 'danger')}
+      ${item.type === 'text' ? '' : btn(`data-flip aria-pressed="${!!item.flip}"`, 'flip', '翻转', '水平翻转', item.flip ? 'on' : '')}
+      ${btn(`data-lock aria-pressed="${!!item.locked}"`, 'lock', item.locked ? '解除' : '固定', item.locked ? '解除固定（Ctrl/⌘+L）' : '固定位置，防止误拖（Ctrl/⌘+L）', item.locked ? 'on' : '')}
+      ${btn('id="insDelete"', 'trash', '删除', item.locked ? '已固定，先解除才能删除' : '删除（Delete）', 'danger')}
     </div>
     <div class="p-lay" role="group" aria-label="图层"><span class="p-lab">图层 ${i + 1}/${arr.length}</span>
-      ${btn('data-where="bottom"', 'bottom', '置底', '放到最下面')}${btn('data-where="down"', 'down', '下移', '往下一层')}${btn('data-where="up"', 'up', '上移', '往上一层')}${btn('data-where="top"', 'top', '置顶', '放到最上面')}
+      ${btn('data-where="bottom"', 'bottom', '置底', '放到最下面（Ctrl/⌘+Shift+[）')}${btn('data-where="down"', 'down', '下移', '往下一层（Ctrl/⌘+[）')}${btn('data-where="up"', 'up', '上移', '往上一层（Ctrl/⌘+]）')}${btn('data-where="top"', 'top', '置顶', '放到最上面（Ctrl/⌘+Shift+]）')}
     </div>`;
   box.querySelector('#insEdit')?.addEventListener('click', () => startEdit(item.id));
   box.querySelector('#insDelete').addEventListener('click', () => elementAction('del', item.id));
@@ -3428,96 +3425,8 @@ sizeSelect.addEventListener('change', () => setPageSize({ size: sizeSelect.value
 $('#orientPortrait').addEventListener('click', () => current().page.landscape && setPageSize({ landscape: false }));
 $('#orientLandscape').addEventListener('click', () => !current().page.landscape && setPageSize({ landscape: true }));
 
-/* ---------- 48. 浮动工具条 ----------
-   选中元素后在它上方出现：复制 +1、水平翻转、上移/下移/置顶/置底、固定、删除。
-   工具条放在纸面里，用 --inv 抵消缩放，所以放大缩小画布时它在屏幕上大小不变。 */
-// 注意不能叫 toolbar：window.toolbar 是浏览器自带的属性，会混淆
-const elToolbar = $('#elToolbar');
-const svgIcon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-const TB_ICONS = {
-  dup:    svgIcon('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
-  flip:   svgIcon('<path d="M12 3v18"/><path d="M9 7 4 17h5z"/><path d="M15 7l5 10h-5z"/>'),
-  up:     svgIcon('<path d="M12 19V5M6 11l6-6 6 6"/>'),
-  down:   svgIcon('<path d="M12 5v14M6 13l6 6 6-6"/>'),
-  top:    svgIcon('<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>'),
-  bottom: svgIcon('<path d="M5 20h14M12 4v11M7 11l5 5 5-5"/>'),
-  lock:   svgIcon('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
-  unlock: svgIcon('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>'),
-  del:    svgIcon('<path d="M5 7h14M10 11v6M14 11v6M7 7l1 13h8l1-13M9 7V4h6v3"/>'),
-};
-
-function renderToolbar() {
-  const item = selectedId ? findEl(selectedId) : null;
-  if (!item || editingId) { elToolbar.hidden = true; return; }
-  const arr = current().elements;
-  const i = arr.indexOf(item);
-  const isTop = i === arr.length - 1, isBottom = i === 0;
-  const locked = !!item.locked;
-  const buttons = [
-    ['dup', '复制一份（Ctrl/⌘+D）', `${TB_ICONS.dup}<span>+1</span>`],
-    item.type === 'text' ? null : ['flip', '水平翻转', TB_ICONS.flip, locked, !!item.flip],
-    'sep',
-    ['up', isTop ? '已经在最上层了' : '上移一层（Ctrl/⌘+]）', TB_ICONS.up, isTop],
-    ['down', isBottom ? '已经在最下层了' : '下移一层（Ctrl/⌘+[）', TB_ICONS.down, isBottom],
-    ['top', '置顶（Ctrl/⌘+Shift+]）', TB_ICONS.top, isTop],
-    ['bottom', '置底（Ctrl/⌘+Shift+[）', TB_ICONS.bottom, isBottom],
-    'sep',
-    ['lock', locked ? '已固定，点一下解除（Ctrl/⌘+L）' : '固定位置，防止误拖（Ctrl/⌘+L）', locked ? TB_ICONS.lock : TB_ICONS.unlock, false, locked],
-    ['del', locked ? '已固定，先解除才能删除' : '删除（Delete）', TB_ICONS.del, locked],
-  ];
-  elToolbar.innerHTML = '';
-  for (const b of buttons) {
-    if (!b) continue;
-    if (b === 'sep') { elToolbar.insertAdjacentHTML('beforeend', '<span class="tb-sep" aria-hidden="true"></span>'); continue; }
-    const [act, title, html, disabled, pressed] = b;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'tb-btn' + (act === 'del' ? ' danger' : '');
-    btn.dataset.act = act;
-    btn.title = title;
-    btn.setAttribute('aria-label', title);
-    btn.innerHTML = html;
-    btn.disabled = !!disabled;
-    if (act === 'flip' || act === 'lock') btn.setAttribute('aria-pressed', String(!!pressed));
-    elToolbar.appendChild(btn);
-  }
-  elToolbar.hidden = false;
-  positionToolbar();
-}
-
-// 元素在纸面上的外框（贴纸旋转后外框会变大）
-function elBounds(item) {
-  if (item.type === 'text') {
-    const h = elNodes.get(item.id)?.offsetHeight || 40;
-    const t = ((item.rot || 0) * Math.PI) / 180;
-    const halfH = (Math.abs(Math.sin(t)) * item.w + Math.abs(Math.cos(t)) * h) / 2;
-    const cy = item.y + h / 2;
-    return { cx: item.x + item.w / 2, top: cy - halfH, bottom: cy + halfH, extra: 44 };   // extra：旋转拖柄
-  }
-  const t = ((item.rot || 0) * Math.PI) / 180;
-  const half = (item.size / 2) * (Math.abs(Math.cos(t)) + Math.abs(Math.sin(t)));
-  const cy = item.y + item.size / 2;
-  return { cx: item.x + item.size / 2, top: cy - half, bottom: cy + half, extra: 44 };   // extra：给旋转拖柄留位置
-}
-
-function positionToolbar() {
-  if (!elToolbar || elToolbar.hidden) return;
-  const item = selectedId ? findEl(selectedId) : null;
-  if (!item) return;
-  const inv = 1 / scale;
-  const b = elBounds(item);
-  const height = 46 * inv;
-  let top = b.top - (14 + b.extra) * inv;
-  let place = 'above';
-  if (top - height < 0) { top = b.bottom + 14 * inv; place = 'below'; }   // 上面放不下就放到下面
-  const half = (elToolbar.offsetWidth * inv) / 2;
-  const left = clamp(b.cx, half + 4 * inv, Math.max(half + 4 * inv, PAGE_W - half - 4 * inv));
-  elToolbar.style.left = `${left}px`;
-  elToolbar.style.top = `${top}px`;
-  elToolbar.dataset.place = place;
-}
-
-// 工具条按钮、属性面板按钮、快捷键都走这里
+/* ---------- 48. 元素操作 ----------
+   属性面板、收成一条时的按钮、快捷键都走这里 */
 function elementAction(act, id) {
   const item = findEl(id);
   if (!item) return;
@@ -3536,7 +3445,6 @@ function elementAction(act, id) {
     commit();
     const node = elNodes.get(id);
     if (node) applyStickerStyle(node, item);
-    renderToolbar();
     renderInspector();                   // “翻转”按钮的按下状态
     return;
   }
@@ -3554,12 +3462,6 @@ function elementAction(act, id) {
   }
 }
 
-elToolbar.addEventListener('pointerdown', (e) => e.stopPropagation());
-elToolbar.addEventListener('click', (e) => {
-  const btn = e.target.closest('.tb-btn');
-  if (btn && !btn.disabled && selectedId) elementAction(btn.dataset.act, selectedId);
-});
-
 /* ---------- 24. 按钮入口 ---------- */
 $('#addTextSide').addEventListener('click', () => { setSidebar(false); addText(); });
 $('#titleBtn').addEventListener('click', () => { setSideTab('journal'); setSidebar(true); });
@@ -3575,6 +3477,8 @@ function setInspectorCollapsed(collapsed) {
 }
 $('#inspectorCollapse').addEventListener('click', () => setInspectorCollapsed(true));
 $('#inspectorOpen').addEventListener('click', () => setInspectorCollapsed(false));
+$('#stripUnlock').addEventListener('click', () => elementAction('lock', selectedId));
+$('#stripDelete').addEventListener('click', () => elementAction('del', selectedId));
 setInspectorCollapsed((() => { try { return localStorage.getItem(INSPECTOR_KEY) === '1'; } catch (e) { return false; } })());
 
 /* ---------- 49. 书口索引 ----------
@@ -4299,7 +4203,6 @@ $('#backupFile').addEventListener('change', async (e) => {
 renderProfileButton();
 
 /* ---------- 启动（放在最后：上面所有函数和常量都准备好之后再渲染） ---------- */
-appReady = true;
 renderAll();
 
 /* 生僻字的字体分片表有一百多条，等页面开好再读，不拖慢第一次打开；

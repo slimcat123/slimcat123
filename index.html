@@ -196,7 +196,14 @@
 
       <!-- 属性：钉在左页下方的鉴定签。横版时移到右页纸的下面，手机上移到底部（app.js 的 homeSlip()） -->
       <aside id="inspector" class="slip" aria-label="属性面板">
-        <button type="button" id="inspectorOpen" class="slip-strip" aria-controls="inspector" aria-expanded="false"><span>属性</span><span id="slipName" class="user-text"></span><span class="tgl">展开<svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></span></button>
+        <!-- 收成一条时：点这一条展开；删除、解除固定不用展开也能点 -->
+        <div class="slip-strip">
+          <button type="button" id="inspectorOpen" aria-controls="inspector" aria-expanded="false"><span>属性</span><span id="slipName" class="user-text"></span><span class="tgl">展开<svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></span></button>
+          <div class="strip-acts">
+            <button type="button" id="stripUnlock" title="解除固定（Ctrl/⌘+L）" hidden><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span>解除</span></button>
+            <button type="button" id="stripDelete" class="danger" title="删除（Delete）"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg><span>删除</span></button>
+          </div>
+        </div>
         <div class="slip-x">
           <button type="button" id="inspectorCollapse" class="ib" title="收起属性，多看几张贴纸" aria-label="收起属性面板" aria-controls="inspector" aria-expanded="true"><svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <button type="button" id="inspectorClose" class="ib" title="取消选中" aria-label="取消选中，关闭属性面板"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
@@ -218,8 +225,6 @@
             <canvas id="bgCanvas" aria-hidden="true"></canvas>
             <!-- 元素层：文字块和贴纸都会放进这里 -->
             <div id="elementLayer"></div>
-            <!-- 选中元素时，上方浮出的快捷工具条：复制、翻转、图层、固定、删除（由 app.js 填充和定位） -->
-            <div id="elToolbar" class="el-toolbar" role="toolbar" aria-label="元素快捷操作" hidden></div>
             <!-- 空状态提示：画布没有元素时显示 -->
             <div id="emptyHint" class="empty-hint">
               <p class="eh-1">Start your day here.</p>

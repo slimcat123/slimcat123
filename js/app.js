@@ -1574,12 +1574,19 @@ function renderStickerLibrary() {
     tabs.appendChild(b);
   }
 
-  // 贴纸格子：有搜索词时在全部素材里搜，否则显示当前分类
+  // 贴纸格子：有搜索词时不分分类地搜当前风格，当前风格没有就搜其他风格；没有搜索词时显示当前分类
   const q = stickerQuery.trim().toLowerCase();
   const setOk = (s) => stickerSet === 'all' || s.set === 'mine' || s.set === stickerSet;
-  const list = Object.entries(STICKERS).filter(([kind, s]) => !s.hidden && setOk(s) && (
-    q ? (s.label.toLowerCase().includes(q) || (s.en || '').toLowerCase().includes(q) || kind.includes(q))
-      : s.cat === stickerCat));
+  // 拿铁、冰美式这些名字里没有“咖啡”二字，搜“咖啡 / coffee”时也要能找到
+  const matches = ([kind, s]) => {
+    let text = `${s.label}\n${s.en || ''}`.toLowerCase();
+    if (/咖啡|拿铁|冰美式|coffee/.test(text)) text += '\n咖啡\ncoffee';
+    return text.includes(q) || kind.includes(q);
+  };
+  const shown = Object.entries(STICKERS).filter(([, s]) => !s.hidden);
+  let list = shown.filter((e) => setOk(e[1]) && (q ? matches(e) : e[1].cat === stickerCat));
+  const fromOtherSets = q && !list.length;
+  if (fromOtherSets) list = shown.filter(matches);
   const rank = (x) => ({ ins: 0, korean: 1, vintage: 2, watercolor: 3, line: 4, ai: 5 }[x.set] ?? 6);
   list.sort((a, b) => rank(a[1]) - rank(b[1]));   // ins 奶油风排在最前面
 
@@ -1607,6 +1614,12 @@ function renderStickerLibrary() {
   const grid = $('#stickerGrid');
   grid.innerHTML = '';
   grid.scrollTop = 0;
+  if (fromOtherSets && list.length) {
+    const note = document.createElement('p');
+    note.className = 'col-span-4 text-center text-xs text-ink-soft';
+    note.textContent = '当前风格没有，以下来自其他风格';
+    grid.appendChild(note);
+  }
   for (const [kind, s] of list) {
     const btn = document.createElement('button');
     btn.type = 'button';

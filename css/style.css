@@ -580,7 +580,8 @@ input[type="range"]:disabled { opacity: .5; cursor: default; }
 @media (max-height: 520px) and (min-width: 560px) {
   :root { --bar: 48px; } body { grid-template-rows: 50px minmax(0, 1fr); }
   body { --cover: 0px !important; } .sidebar-open .right, .slip-open .right { right: 50%; }
-  .left, .book > .slip { left: 50%; height: auto; top: 0; } .index button { height: 48px; } .sidebar-open .index [aria-selected="true"] { height: 42px; }
+  .left, .book > .slip { left: 50%; height: auto; top: 0; }
+  .sidebar-open .toast, .slip-open .toast { left: 25%; top: 56px; max-width: calc(50vw - 24px); }   /* 提示浮在左半边的纸上，不盖住面板 */ .index button { height: 48px; } .sidebar-open .index [aria-selected="true"] { height: 42px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 

@@ -1760,8 +1760,17 @@ function addSticker(kind, cx, cy) {
   const size = STICKER_DEFAULT;
   // 点击添加时整张都要落在纸里（书签这类窄纸，随机错开的距离会超出纸边）；四周留 12px，转一点角度也不出界
   const inside = (c, len) => clamp(c, size / 2 + 12, Math.max(size / 2 + 12, len - size / 2 - 12));
-  const centerX = cx ?? inside(PAGE_W / 2 + (Math.random() - 0.5) * 260, PAGE_W);
-  const centerY = cy ?? inside(PAGE_H * 0.58 + (Math.random() - 0.5) * 220, PAGE_H);
+  let centerX = cx ?? inside(PAGE_W / 2 + (Math.random() - 0.5) * 260, PAGE_W);
+  let centerY = cy ?? inside(PAGE_H * 0.58 + (Math.random() - 0.5) * 220, PAGE_H);
+  // 手机上会接着贴好几张：多试几个位置，挑离已有贴纸最远的，不让新贴的盖住刚贴的
+  const others = j.elements.filter((e) => e.type !== 'text').map((e) => [e.x + e.size / 2, e.y + e.size / 2]);
+  if (cx == null && isNarrow() && others.length) {
+    const gap = (x, y) => Math.min(...others.map(([a, b]) => Math.hypot(a - x, b - y)));
+    for (let i = 0; i < 40; i++) {
+      const x = inside(Math.random() * PAGE_W, PAGE_W), y = inside(PAGE_H * (0.25 + Math.random() * 0.65), PAGE_H);
+      if (gap(x, y) > gap(centerX, centerY)) { centerX = x; centerY = y; }
+    }
+  }
   const item = {
     id: uid(),
     type: 'sticker',
@@ -1777,7 +1786,7 @@ function addSticker(kind, cx, cy) {
   renderElements();
   renderInspector();
   // 手机上半屏面板不收起：上半屏一直看得见纸，可以接着贴下一张
-  toast(`已添加「${STICKERS[kind].label}」：拖动移动，拖四个角缩放，拖顶部圆点旋转`);
+  toast(`已添加「${STICKERS[kind].label}」${isNarrow() ? '，可以接着贴' : '：拖动移动，拖四个角缩放，拖顶部圆点旋转'}`);
 }
 
 /* ---------- 28. 贴纸的属性面板：大小、角度、删除 ---------- */

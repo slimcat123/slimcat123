@@ -1584,6 +1584,7 @@ const stylePic = (set) => {
   const list = (set === 'all' ? ['vintage', 'korean', 'showa', 'ink'] : [set]).map(pick).filter(Boolean);
   return `<span class="sty-pic${list.length > 1 ? ' multi' : ''}">${list.map((s) => `<img src="${svgDataUrl(s.svg)}" alt="">`).join('')}</span>`;
 };
+let gridWatcher = null;   // 盯着哪些贴纸滚到了附近
 const styleCount = (set) => Object.values(STICKERS).filter((s) => !s.hidden && (set === 'all' || s.set === set)).length;
 
 function renderStickerLibrary() {
@@ -1668,6 +1669,11 @@ function renderStickerLibrary() {
     note.textContent = '当前风格没有，以下来自其他风格';
     grid.appendChild(note);
   }
+  // 张数多的时候（“全部”有五百多张），图案滚到附近才画出来，手机上换风格不卡
+  gridWatcher?.disconnect();
+  gridWatcher = list.length > 120 ? new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) { gridWatcher.unobserve(e.target); e.target.src = svgDataUrl(STICKERS[e.target.dataset.kind]?.svg || ''); }
+  }, { root: grid, rootMargin: '500px 0px' }) : null;
   for (const [kind, s] of list) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -1676,10 +1682,9 @@ function renderStickerLibrary() {
     btn.title = `${s.label}：点击添加，或拖到纸上`;
     btn.setAttribute('aria-label', `添加贴纸：${s.label}`);
     const img = new Image();
-    img.src = svgDataUrl(s.svg);
+    if (gridWatcher) { img.dataset.kind = kind; gridWatcher.observe(img); } else img.src = svgDataUrl(s.svg);
     img.alt = '';
     img.draggable = false;
-    img.loading = 'lazy';
     const name = document.createElement('span');
     setUserText(name, s.label);
     btn.append(img, name);

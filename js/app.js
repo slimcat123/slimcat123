@@ -1349,6 +1349,7 @@ function renderSpell(item) {
     const to = document.createElement('b');
     to.textContent = fix.to;
     body.append(from, ' → ', to);
+    body.title = body.textContent;
 
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -3366,7 +3367,7 @@ function applyPageSize(j = current()) {
   PAGE_W = land ? s.h : s.w;
   PAGE_H = land ? s.w : s.h;
   // 右页跟着纸张的比例变宽变窄；横着的纸用另一种排法：左页收窄，属性放到纸的下面
-  document.body.style.setProperty('--ar', String(PAGE_W / PAGE_H));
+  document.documentElement.style.setProperty('--ar', String(PAGE_W / PAGE_H));   // 要写在 :root 上，书的尺寸在那里用它算
   document.body.classList.toggle('land', PAGE_W > PAGE_H);
   homeSlip();
   sizeSelect.value = j.page.size;

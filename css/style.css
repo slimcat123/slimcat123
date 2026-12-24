@@ -202,7 +202,7 @@ input[type="range"]:disabled { opacity: .5; cursor: default; }
 .styles-collapsed #styleToggle { width: 100%; min-height: 34px; }
 .styles-collapsed .lib-bar { margin-top: 7px; }
 /* 风格表：像书后的索引 */
-.lib-styles { display: grid; grid-template: repeat(5, 25px) / 1fr 1fr; grid-auto-flow: column; gap: 0 30px; padding: 0 36px 0 0; }
+.lib-styles { display: grid; grid-template: repeat(5, 24px) / 1fr 1fr; grid-auto-flow: column; gap: 0 30px; padding: 0 36px 0 0; }
 .sty { min-width: 0; display: flex; align-items: center; gap: 8px; font-size: 14.5px; }
 .sty::before { content: ''; order: 2; flex: 1; align-self: flex-end; margin-bottom: 7px; border-bottom: 1.5px dotted #8f8371; }
 .sty::after { content: attr(data-n); order: 3; font-size: 15px; line-height: 1; }
@@ -281,8 +281,8 @@ input[type="range"]:disabled { opacity: .5; cursor: default; }
 .props-text .arrange-box { grid-row: 1 / span 4; }
 .p-spell { margin-top: 5px; padding-top: 4px; border-top: 1px solid var(--line); }
 .is-locked .p-spell { opacity: .5; pointer-events: none; }
-#insSpell { display: flex; flex-direction: column; gap: 3px; }
-.fix { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 14px; }
+#insSpell { max-height: 34px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #9d917c transparent; }   /* 露出一条半，看得出还能往下滚；多数时候点“全部改正”就行 */
+.fix { display: flex; align-items: center; gap: 8px; min-height: 23px; font-size: 13.5px; } .fix .btn-text { padding: 0 4px; font-size: 13.5px; } .p-spell .row-between { min-height: 22px; } .p-spell .row-between .btn-text { padding: 0 4px; font-size: 13.5px; }
 .fix-k { flex: none; padding: 0 6px; border: 1px solid var(--danger); color: var(--danger); font-size: 12px; line-height: 18px; }
 .fix-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fix-t s { color: var(--soft); } .fix-t b { font-weight: 400; color: var(--accent-d); }
 /* 印章 */
@@ -483,10 +483,13 @@ input[type="range"]:disabled { opacity: .5; cursor: default; }
   .land .props { grid-template-columns: 170px minmax(0, 1fr) 204px; max-height: calc(var(--slip-h) - 46px); padding-top: 4px; }
   .land .p-h { grid-column: 1; align-self: start; } .land .p-ss { grid-column: 2; } .land .arrange-box { grid-column: 3; grid-row: 1 / span 3; }
   .land .p-t b, .land .p-t span { white-space: normal; }
+  .land .p-stamp:not([open]) { grid-column: 1; grid-row: 2; border: 0; } .land .props-stamp { grid-template-rows: auto 1fr; } .land .props-stamp .p-ss { grid-row: 1 / span 2; }
   .land .lock-banner { grid-column: 1; align-self: start; flex-wrap: wrap; }
-  .land .props-text { grid-template-columns: 236px minmax(0, 1fr) 204px; grid-template-rows: auto auto 1fr; } .land .props-text .p-ss { grid-row: 1 / span 3; } .land .p-fonts { gap: 5px; } .land .p-fonts span { font-size: 16px; } .land .p-fonts button { gap: 4px; }
-  .land .props-text.is-locked { grid-template-rows: none; }
+  .land .props-text { grid-template-columns: 264px minmax(0, 1fr) 204px; grid-template-rows: auto auto 1fr; } .land .props-text .p-ss { grid-column: 2; grid-row: 1 / span 3; }
+  .land .props-text .arrange-box { display: contents; } .land .props-text .p-main { grid-column: 3; grid-row: 1; } .land .props-text .p-lay { grid-column: 3; grid-row: 2 / span 2; align-self: start; } .land .props-text .p-spell { grid-column: 1; grid-row: 3; margin-top: 2px; } .land .props-text .ink-swatch { width: 20px; height: 20px; border-width: 2px; } .land .p-fonts { gap: 5px; align-self: start; } .land .p-fonts span { font-size: 16px; } .land .p-fonts button { gap: 4px; }
+  .land .props-text.is-locked { grid-template-rows: auto auto auto 1fr; } .land .props-text.is-locked .lock-banner { grid-row: 1; } .land .props-text.is-locked .p-fonts { grid-row: 2; } .land .props-text.is-locked .inks { grid-row: 3; } .land .props-text.is-locked .p-spell { display: none; }
   .inspector-collapsed.land .right > .slip { bottom: 30px; }
+  .styles-collapsed:not(.land) #insSpell { max-height: 80px; }
   .toast { left: calc(50% + var(--lw) / 2); }   /* 提示浮在右页上，不盖住左页的属性 */
   .land.slip-open .toast { bottom: auto; top: 88px; }
 }
@@ -562,7 +565,7 @@ input[type="range"]:disabled { opacity: .5; cursor: default; }
   .slip-x { right: 11px; top: 13px; } #inspectorCollapse { display: none; } .slip-x .ib { width: 44px; height: 44px; }
   .p-h { display: none; }                                  /* 手机上省掉名字这一行，直接是按钮 */
   .props { display: flex !important; flex-direction: column; } .props > * { flex: none; } .arrange-box { order: -1; display: contents; } .lock-banner { order: -3; padding-right: 44px; } .p-main { order: -2; padding-right: 44px; position: sticky; top: -4px; z-index: 1; background: var(--card); } .p-lay { order: 5; grid-template-columns: 74px repeat(4, 1fr); align-items: center; } .p-lay .p-lab { grid-column: auto; } .p-spell { order: 6; } .p-stamp { order: 4; }
-  .p-b { min-height: 48px; } .p-s { grid-template-columns: 20px 52px minmax(0, 1fr) 54px; min-height: 44px; } .slip input[type="range"], .pane input[type="range"], .music-panel input[type="range"] { height: 44px; } input[type="range"]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -5.5px; } .p-rot button { min-height: 44px; } .p-num input { width: 44px; height: 44px; border: 0; background: linear-gradient(90deg, #8f8371 50%, #0000 0) 0 calc(50% + 11px) / 4px 1px repeat-x; } .p-fonts button { min-height: 46px; } .p-stamp .stamp-styles { grid-template-columns: repeat(4, 1fr); } .fix, .p-stamp summary { min-height: 44px; }
+  .p-b { min-height: 48px; } .p-s { grid-template-columns: 20px 52px minmax(0, 1fr) 54px; min-height: 44px; } .slip input[type="range"], .pane input[type="range"], .music-panel input[type="range"] { height: 44px; } input[type="range"]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -5.5px; } .p-rot button { min-height: 44px; } .p-num input { width: 44px; height: 44px; border: 0; background: linear-gradient(90deg, #8f8371 50%, #0000 0) 0 calc(50% + 11px) / 4px 1px repeat-x; } .p-fonts button { min-height: 46px; } .p-stamp .stamp-styles { grid-template-columns: repeat(4, 1fr); } #insSpell { max-height: none; } .fix, .p-stamp summary { min-height: 44px; }
   .help-btn { position: relative; width: 18px; height: 18px; } .help-btn::before { content: ''; position: absolute; inset: -14px; }
   .switch::before { content: ''; position: absolute; inset: -11px -2px; } #profileClose { width: 44px; height: 44px; }
   .tb-btn { min-width: 36px; height: 44px; padding: 0 4px; } .tb-sep { margin: 0 1px; }

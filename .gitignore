@@ -1,3 +1,8 @@
 .DS_Store
 .env
 *.env
+
+# Impeccable 设计技能（本机安装，不提交）
+.claude/skills/impeccable/
+.agents/skills/impeccable/
+.claude/agents/impeccable-*.md

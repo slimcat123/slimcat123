@@ -803,3 +803,50 @@ body.has-selection #addTextSide { display: none; }
   header .icon-btn { width: 32px; height: 32px; }
   header .avatar-btn { width: 30px; height: 30px; margin-left: 2px; }
 }
+
+/* ============================================================
+   贴纸素材库面板（只作用于这一块；.cat-tab 在“背景分组”里也用，所以都带面板限定）
+   风格 = 3 列色卡，分类 = 一条浅绿托盘里的小标签，两组一眼能分开
+   ============================================================ */
+[data-panel="stickers"] .lib-row { flex-direction: column; align-items: stretch; gap: 4px; }
+[data-panel="stickers"] .lib-label { width: auto; padding-top: 0; color: #6f685f; }
+
+[data-panel="stickers"] #stickerSets:not([hidden]) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+[data-panel="stickers"] .style-pill {
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  min-height: 36px;
+  padding: 4px 1px 3px;
+  border-radius: 10px;
+  font-size: 11px;
+  line-height: 1.2;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+}
+
+[data-panel="stickers"] #stickerTabs { gap: 2px; padding: 3px; border-radius: 12px; background: #f1f7f2; }
+[data-panel="stickers"] .cat-tab { min-height: 26px; padding: 2px 7px; border-radius: 9px; background: transparent; white-space: nowrap; }
+[data-panel="stickers"] .cat-tab:hover { background: #dcebdf; }
+[data-panel="stickers"] .cat-tab[aria-selected="true"] { background: #45734f; color: #fff; }
+
+/* 贴纸图案放大一些：它们才是这一栏的主角 */
+[data-panel="stickers"] .sticker-btn { justify-content: flex-end; padding: 5px 2px 4px; }
+[data-panel="stickers"] .sticker-btn:not(.is-wide) img { max-width: 50px; }
+
+/* 对比度与键盘焦点 */
+[data-panel="stickers"] #stickerSearch::placeholder { color: #6f685f; opacity: 1; }
+[data-panel="stickers"] #stickerUploadBtn { color: #38603f; }
+[data-panel="stickers"] #stickerUploadBtn:hover { color: #2f4d36; }
+[data-panel="stickers"] :is(.style-pill, .cat-tab, .sticker-btn, .chip-btn, #stickerSearch):focus-visible { outline: 2px solid #45734f; outline-offset: 1px; }
+
+/* 手机 / 平板：手指要点得准 */
+@media (max-width: 1023.98px), (pointer: coarse) {
+  [data-panel="stickers"] .style-pill { min-height: 44px; }
+  [data-panel="stickers"] .cat-tab { min-height: 34px; padding-inline: 7px; }
+  [data-panel="stickers"] #stickerUploadBtn { min-height: 32px; padding-inline: 12px; }
+  [data-panel="stickers"] #stickerSearch { min-height: 40px; }
+}
+
+/* 侧栏里格子不单独滚动，右侧不用留滚动条的位置，和上面两组对齐 */
+#sidebar [data-panel="stickers"] #stickerGrid { padding-right: 0; }

@@ -1762,12 +1762,13 @@ function addSticker(kind, cx, cy) {
   const inside = (c, len) => clamp(c, size / 2 + 12, Math.max(size / 2 + 12, len - size / 2 - 12));
   let centerX = cx ?? inside(PAGE_W / 2 + (Math.random() - 0.5) * 260, PAGE_W);
   let centerY = cy ?? inside(PAGE_H * 0.58 + (Math.random() - 0.5) * 220, PAGE_H);
-  // 手机上会接着贴好几张：多试几个位置，挑离已有贴纸最远的，不让新贴的盖住刚贴的
+  // 手机上会接着贴好几张：和已有的贴纸重叠就换个地方再试，实在没空位就用离得最远的那个
   const others = j.elements.filter((e) => e.type !== 'text').map((e) => [e.x + e.size / 2, e.y + e.size / 2]);
   if (cx == null && isNarrow() && others.length) {
     const gap = (x, y) => Math.min(...others.map(([a, b]) => Math.hypot(a - x, b - y)));
-    for (let i = 0; i < 40; i++) {
-      const x = inside(Math.random() * PAGE_W, PAGE_W), y = inside(PAGE_H * (0.25 + Math.random() * 0.65), PAGE_H);
+    const spot = (len, from) => { const lo = Math.max(size / 2 + 40, len * from), hi = len - size / 2 - 40; return hi > lo ? lo + Math.random() * (hi - lo) : len / 2; };
+    for (let i = 0; i < 60 && gap(centerX, centerY) < size * 1.35; i++) {
+      const x = spot(PAGE_W, 0), y = spot(PAGE_H, 0.25);
       if (gap(x, y) > gap(centerX, centerY)) { centerX = x; centerY = y; }
     }
   }

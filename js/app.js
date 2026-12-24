@@ -123,9 +123,14 @@ function setSidebar(open) {
     b.setAttribute('aria-expanded', String(open && b.getAttribute('aria-selected') === 'true')));
   syncSlip();
 }
-closeBtn.addEventListener('click', () => setSidebar(false));
+// 用户自己收起面板：是想看整页，所以先取消选中，不让刚贴上那张的属性面板接着弹出来
+function dismissSidebar() {
+  if (isNarrow() && document.body.classList.contains('sidebar-open')) select(null);
+  setSidebar(false);
+}
+closeBtn.addEventListener('click', dismissSidebar);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') setSidebar(false);
+  if (e.key === 'Escape') dismissSidebar();
 });
 
 /* 属性面板什么时候打开：选中了元素就打开；手机上半屏面板开着时先不打开，免得两块叠在一起。
@@ -865,10 +870,11 @@ const endDrag = (e) => {
 };
 layer.addEventListener('pointerup', endDrag);
 layer.addEventListener('pointercancel', endDrag);
-// 手机：半屏面板开着时，点一下露出来的纸面就收起面板；拖动贴纸不算
+// 手机：半屏面板开着时，点一下露出来的纸面就收起面板；拖动贴纸不算。点到的是贴纸或文字，就接着打开它的属性
 viewport.addEventListener('pointerdown', () => { lastMoved = false; }, true);
-viewport.addEventListener('pointerup', () => {
-  if (isNarrow() && document.body.classList.contains('sidebar-open') && !lastMoved) setSidebar(false);
+viewport.addEventListener('pointerup', (e) => {
+  if (!isNarrow() || !document.body.classList.contains('sidebar-open') || lastMoved) return;
+  if (document.elementFromPoint(e.clientX, e.clientY)?.closest('.el')) setSidebar(false); else dismissSidebar();
 });
 
 // 在点击位置找出所有叠在一起的元素（从上到下），选中当前这个的下一个；到底了就回到最上面
@@ -1748,15 +1754,14 @@ viewportEl.addEventListener('drop', (e) => {
 /* ---------- 27. 把贴纸放到画布上 ----------
    给了位置（拖放）就以那里为中心；没给（点击）就放在纸张中间偏下、随机错开一点，
    带一点随机小角度，更像真的贴上去的。 */
-// 手机上点一张贴纸后，半屏面板要不要自动收起：true 收起（和以前一样），false 留着，可以接着贴
-const CLOSE_SHEET_AFTER_ADD = true;
-
 function addSticker(kind, cx, cy) {
   if (editingId) finishEdit();
   const j = current();
   const size = STICKER_DEFAULT;
-  const centerX = cx ?? PAGE_W / 2 + (Math.random() - 0.5) * 260;
-  const centerY = cy ?? PAGE_H * 0.58 + (Math.random() - 0.5) * 220;
+  // 点击添加时整张都要落在纸里（书签这类窄纸，随机错开的距离会超出纸边）；四周留 12px，转一点角度也不出界
+  const inside = (c, len) => clamp(c, size / 2 + 12, Math.max(size / 2 + 12, len - size / 2 - 12));
+  const centerX = cx ?? inside(PAGE_W / 2 + (Math.random() - 0.5) * 260, PAGE_W);
+  const centerY = cy ?? inside(PAGE_H * 0.58 + (Math.random() - 0.5) * 220, PAGE_H);
   const item = {
     id: uid(),
     type: 'sticker',
@@ -1771,7 +1776,7 @@ function addSticker(kind, cx, cy) {
   selectedId = item.id;
   renderElements();
   renderInspector();
-  if (CLOSE_SHEET_AFTER_ADD) setSidebar(false);   // 只影响手机，电脑上左页一直都在
+  // 手机上半屏面板不收起：上半屏一直看得见纸，可以接着贴下一张
   toast(`已添加「${STICKERS[kind].label}」：拖动移动，拖四个角缩放，拖顶部圆点旋转`);
 }
 
@@ -3574,7 +3579,7 @@ document.querySelectorAll('#sideTabs [data-tab]').forEach((b) => b.addEventListe
   // 手机：点正开着的那个索引 = 收起面板
   const same = b.getAttribute('aria-selected') === 'true' && document.body.classList.contains('sidebar-open');
   setSideTab(b.dataset.tab);
-  setSidebar(!(isNarrow() && same));
+  if (isNarrow() && same) dismissSidebar(); else setSidebar(true);
 }));
 setSideTab((() => { try { return localStorage.getItem(SIDE_TAB_KEY); } catch (e) { return null; } })() || 'stickers');
 

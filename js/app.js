@@ -1787,7 +1787,7 @@ function addSticker(kind, cx, cy) {
   renderElements();
   renderInspector();
   // 手机上半屏面板不收起：上半屏一直看得见纸，可以接着贴下一张
-  toast(`已添加「${STICKERS[kind].label}」${isNarrow() ? '，可以接着贴' : '：拖动移动，拖四个角缩放，拖顶部圆点旋转'}`);
+  toast(`已添加「${STICKERS[kind].label}」${isNarrow() ? '，可以继续添加' : '：拖动移动，拖四个角缩放，拖顶部圆点旋转'}`);
 }
 
 /* ---------- 28. 贴纸的属性面板：大小、角度、删除 ---------- */

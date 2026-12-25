@@ -2,287 +2,355 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#43222b">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Little Days · 电子手账</title>
   <link rel="icon" type="image/png" sizes="32x32" href="icons/app-32.png">
   <link rel="apple-touch-icon" href="icons/app-180.png">
 
-  <!-- ① 字体（本地文件，离线可用）
-       fonts.css：纸上写字用的 Caveat、Patrick Hand、Special Elite
-       ld-fonts.css：界面用的宋体和 Old Standard；生僻字的分片在 ld-fonts-more.css，页面打开后再读（见 app.js 末尾） -->
+  <!-- ① 字体（本地文件，离线可用）：Caveat 手写体、Patrick Hand 圆体、Special Elite 打字机、DM Sans 界面 -->
   <link rel="stylesheet" href="css/fonts.css">
-  <link rel="stylesheet" href="css/ld-fonts.css">
 
-  <!-- ② “标本册”界面样式：皮面、书页、索引、鉴定签……都在这里
-       注意顺序：它在 Tailwind 之前加载，hidden、flex 这类工具类才能盖过组件类 -->
+  <!-- ② 少量 Tailwind 写不方便的自定义样式
+       注意顺序：它必须在 Tailwind 之前加载。这样 lg:hidden、xl:hidden 这类工具类
+       才能覆盖 .icon-btn 等组件类的 display（以前用 CDN 时 Tailwind 也是最后注入的） -->
   <link rel="stylesheet" href="css/style.css">
 
-  <!-- ③ Tailwind CSS：已预先编译成静态文件，只用到其中的排版工具类
+  <!-- ③ Tailwind CSS：已预先编译成静态文件，不再依赖 CDN
        配置在 tailwind.config.js；新增类名后的重新生成方法写在那个文件开头 -->
   <link rel="stylesheet" href="css/tailwind.css">
-
-  <!-- ④ 棉浆纸纹理：书页和新手账的默认纸面共用 -->
-  <script src="textures/sheet-paper.js"></script>
 </head>
 
-<body>
-  <!-- 图标：手画的线条图标，24 格 -->
-  <svg width="0" height="0" class="sprite" aria-hidden="true">
-    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8.5 13.5 4 9l4.5-4.5"/><path d="M4 9h10a5.5 5.5 0 0 1 0 11h-3"/></symbol>
-    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15.5 13.5 20 9l-4.5-4.5"/><path d="M20 9H10a5.5 5.5 0 0 0 0 11h3"/></symbol>
-    <symbol id="i-clear" viewBox="0 0 24 24"><path d="M4 20h16M7 16.5 14.5 5l5 3.500L13.5 17H8z"/><path d="M10.5 11.200l5.2 3.5"/></symbol>
-    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 17.500V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></symbol>
-    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.500h5V7M6.5 7l1 13h9l1-13M10.5 11v5.500M13.5 11v5.5"/></symbol>
-    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
-    <symbol id="i-upload" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 16V9M9 11.5 12 8.500l3 3"/></symbol>
-    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
-    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="1.5"/><path d="M15.5 8.500v-3A1.5 1.5 0 0 0 14 4H5.500A1.5 1.5 0 0 0 4 5.500V14a1.5 1.5 0 0 0 1.5 1.500h3"/></symbol>
-    <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 4v16" stroke-dasharray="2.5 2.5"/><path d="M9 7.5 3.5 17H9zM15 7.5 20.5 17H15z"/></symbol>
-    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="11" width="13" height="9.5" rx="1.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
-    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V6M7 11l5-5 5 5"/></symbol>
-    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v13M7 13l5 5 5-5"/></symbol>
-    <symbol id="i-top" viewBox="0 0 24 24"><path d="M5 4.500h14M12 20V9M7.5 13.5 12 9l4.5 4.5"/></symbol>
-    <symbol id="i-bottom" viewBox="0 0 24 24"><path d="M5 19.500h14M12 4v11M7.5 10.5 12 15l4.5-4.5"/></symbol>
-    <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6.5 9.5 12 15l5.5-5.5"/></symbol>
-    <symbol id="i-more" viewBox="0 0 24 24"><path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/></symbol>
-    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4.5 19.500h4L19 9l-4-4L4.5 15.500zM13 7l4 4"/></symbol>
-    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
-    <symbol id="i-size" viewBox="0 0 24 24"><path d="M5 19 19 5M12 5h7v7M12 19H5v-7"/></symbol>
-    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 3.500v4.700h-4.7"/></symbol>
-    <symbol id="i-opacity" viewBox="0 0 24 24"><path d="M12 3.500s6 6.2 6 10.500a6 6 0 0 1-12 0C6 9.7 12 3.5 12 3.500z"/><path d="M12 8v11.5"/></symbol>
-    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20c1-4 4-5.5 7.5-5.500s6.5 1.5 7.5 5.5"/></symbol>
-    <symbol id="i-canvas" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/></symbol>
-  </svg>
+<body class="h-full bg-canvas text-ink font-ui antialiased">
+  <!-- ========== 整体框架：顶栏 + 下方三栏 ========== -->
+  <div class="flex h-screen flex-col">
 
-  <!-- ========== 顶栏：标志、缩放、手账名、操作按钮 ========== -->
-  <header class="top">
-    <span class="logo">Little Days</span>
-    <!-- 点手账名：打开“手账”页，切换、新建、重命名 -->
-    <h1 class="title"><button type="button" id="titleBtn" title="切换、新建、重命名手账"><span id="topTitle" class="user-text"></span><svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></button></h1>
+    <!-- ⑤ 顶栏：Logo、当前手账标题、画布操作按钮 -->
+    <!-- relative z-30：顶栏自成一层，盖在下面的画布和属性面板上面，这样音乐面板这类下拉框不会被挡住；
+         手机侧边栏（z-40）和弹窗（z-50）仍然在它上面 -->
+    <!-- 手机（窄于 640px）：间距更紧、Logo 更小、隐藏“重做”“清空”，保证一行放得下，不把页面撑宽 -->
+    <header class="relative z-30 flex h-14 shrink-0 items-center gap-1.5 border-b border-mint-100 bg-white/80 px-2 backdrop-blur sm:gap-3 sm:px-4">
+      <!-- 手机上打开侧边栏的按钮（桌面隐藏） -->
+      <button id="sidebarOpen" type="button" class="icon-btn lg:hidden" aria-label="打开侧边栏" aria-controls="sidebar" aria-expanded="false">
+        <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
 
-    <button type="button" id="undoBtn" class="ib" title="撤销（Ctrl/⌘ + Z）" aria-label="撤销"><svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg></button>
-    <button type="button" id="redoBtn" class="ib" title="重做（Ctrl/⌘ + Shift + Z）" aria-label="重做"><svg class="ico" aria-hidden="true"><use href="#i-redo"/></svg></button>
-
-    <!-- 电脑上直接排在顶栏里；手机上收进“…”菜单 -->
-    <div id="moreMenu" class="more-menu">
-      <div class="zoom" role="group" aria-label="缩放">
-        <button type="button" id="zoomOut" title="缩小" aria-label="缩小"><svg class="ico" aria-hidden="true"><use href="#i-minus"/></svg></button>
-        <button type="button" id="zoomLabel" title="点击回到 100%">100%</button>
-        <button type="button" id="zoomIn" title="放大（也可以按住 Ctrl/⌘ 滚动滚轮）" aria-label="放大"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
-        <button type="button" id="zoomFit" title="适应窗口" aria-label="适应窗口"><svg class="ico" aria-hidden="true"><use href="#i-fit"/></svg></button>
+      <div class="flex items-baseline gap-2">
+        <span class="whitespace-nowrap font-hand text-2xl font-bold leading-none text-mint-700 sm:text-3xl">Little Days</span>
+        <span class="hidden text-xs text-ink-soft sm:inline">电子手账</span>
       </div>
-      <button type="button" id="clearBtn" class="ib" title="清空当前页" aria-label="清空当前页"><svg class="ico" aria-hidden="true"><use href="#i-clear"/></svg><span class="mm-t">清空这一页</span></button>
-      <button type="button" id="musicBtn" class="ib" title="背景音乐" aria-label="背景音乐" aria-haspopup="true" aria-expanded="false" aria-controls="musicPanel"><svg class="ico" aria-hidden="true"><use href="#i-music"/></svg><span class="mm-t">背景音乐</span></button>
-      <button type="button" id="profileBtn" class="ib" title="个人中心" aria-label="个人中心"><span id="profileFace" class="ava user-text"></span><span class="mm-t">个人中心</span></button>
-    </div>
-    <button type="button" id="moreBtn" class="ib" aria-label="更多：清空、音乐、个人中心、缩放" aria-haspopup="true" aria-expanded="false" aria-controls="moreMenu"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg></button>
-    <button type="button" id="exportBtn" class="go">导出<span class="d-only">图片</span></button>
 
-    <!-- 背景音乐（八音盒）：开关、音量、曲目 -->
-    <div id="musicPanel" class="music-panel card" role="dialog" aria-label="背景音乐设置" hidden>
-      <div class="row-between"><b class="h3">八音盒背景音乐</b>
-        <button type="button" id="musicToggle" class="switch" role="switch" aria-checked="false" aria-label="背景音乐开关"><span></span></button></div>
-      <label class="p-s"><span class="p-n">音量</span><input id="musicVol" type="range" min="0" max="100" step="1" aria-label="音量"><output id="musicVolOut"></output></label>
-      <div id="musicTracks" class="tracks" role="group" aria-label="曲目"></div>
-      <p class="note">浏览器要求先点一下页面才能出声；关掉后下次打开也保持安静。</p>
-    </div>
-  </header>
+      <!-- 当前手账标题（只读显示；在纸面标题或侧边栏里修改） -->
+      <div class="mx-2 hidden h-6 w-px bg-mint-100 md:block"></div>
+      <h1 id="topTitle" class="hidden min-w-0 truncate text-sm font-medium md:block"></h1>
 
-  <!-- 手账记录读不出来时的提示：平时不显示；显示时单占一行，不盖住任何按钮 -->
-  <div id="dataNotice" class="data-notice" role="alert" hidden>
-    <div class="card"><p></p><button type="button" class="btn-line">关闭</button></div>
-  </div>
+      <!-- 右侧工具按钮：后续模块逐个接上功能，现在先占位 -->
+      <div class="ml-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+        <!-- 窄屏没有右侧面板，在顶栏放一个“加文字”入口 -->
+        <button type="button" id="addTextTop" class="chip-btn whitespace-nowrap xl:hidden" aria-label="添加文字块">＋ 文字</button>
+        <button type="button" id="undoBtn" class="icon-btn" title="撤销（Ctrl/⌘ + Z）" aria-label="撤销">
+          <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button type="button" id="redoBtn" class="icon-btn hidden sm:inline-grid" title="重做（Ctrl/⌘ + Shift + Z）" aria-label="重做">
+          <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button type="button" id="clearBtn" class="icon-btn hidden sm:inline-grid" title="清空当前页" aria-label="清空当前页">
+          <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <!-- 背景音乐（八音盒）：点按钮打开小面板，开关、音量、曲目 -->
+        <div class="relative">
+          <button type="button" id="musicBtn" class="icon-btn" title="背景音乐" aria-label="背景音乐" aria-haspopup="true" aria-expanded="false" aria-controls="musicPanel">
+            <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="17" cy="16" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+          </button>
+          <div id="musicPanel" class="music-panel" role="dialog" aria-label="背景音乐设置" hidden>
+            <div class="flex items-center justify-between">
+              <b class="text-sm">八音盒背景音乐</b>
+              <button type="button" id="musicToggle" class="switch" role="switch" aria-checked="false" aria-label="背景音乐开关"><span></span></button>
+            </div>
+            <label class="flex flex-col gap-1.5">
+              <span class="field-label">音量 <output id="musicVolOut"></output></span>
+              <input id="musicVol" type="range" min="0" max="100" step="1">
+            </label>
+            <div class="flex flex-col gap-1.5">
+              <span class="field-label">曲目</span>
+              <div id="musicTracks" class="grid grid-cols-2 gap-1.5"></div>
+            </div>
+            <p class="text-xs leading-relaxed text-ink-soft">浏览器要求先点一下页面才能出声；关掉后下次打开也保持安静。</p>
+          </div>
+        </div>
+        <!-- 个人中心：头像按钮 -->
+        <button type="button" id="profileBtn" class="avatar-btn" title="个人中心" aria-label="个人中心"></button>
+        <button type="button" id="exportBtn" class="ml-1 whitespace-nowrap rounded-full bg-mint-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-mint-700 sm:px-4">
+          <span class="sm:hidden">导出</span><span class="hidden sm:inline">导出图片</span>
+        </button>
+      </div>
+    </header>
 
-  <!-- ========== 书：左页放素材和工具，右页放手账纸 ========== -->
-  <div class="book">
+    <!-- ========== 主体：侧边栏 | 画布 | 属性面板 ========== -->
+    <div class="relative flex min-h-0 flex-1">
 
-    <!-- 书口索引（手机上是底栏）：贴纸 / 文字 / 画布 / 工具 / 手账 -->
-    <nav id="sideTabs" class="index" role="tablist" aria-label="书口索引">
-      <button type="button" role="tab" data-tab="stickers">贴纸</button>
-      <button type="button" id="addTextSide" title="在纸上加一个文字块">文字</button>
-      <button type="button" role="tab" data-tab="canvas">画布</button>
-      <button type="button" role="tab" data-tab="tools">工具</button>
-      <button type="button" role="tab" data-tab="journal">手账</button>
-    </nav>
+      <!-- 手机上侧边栏打开时的半透明遮罩 -->
+      <div id="sidebarMask" class="fixed inset-0 z-30 hidden bg-black/30 lg:hidden"></div>
 
-    <!-- 左页（手机上是从底部升起的半屏面板） -->
-    <aside id="sidebar" class="left" aria-label="左页">
-      <button type="button" id="sidebarClose" class="pull" aria-label="收起面板"></button>
+      <!-- ⑥ 左侧边栏：手账列表 / 贴纸库 / 小工具 -->
+      <aside id="sidebar"
+        class="fixed inset-y-0 left-0 z-40 flex w-72 -translate-x-full flex-col overflow-y-auto border-r border-mint-100 bg-white transition-transform duration-200
+               lg:static lg:z-auto lg:translate-x-0">
 
-      <!-- 贴纸：搜索、上传、风格、分类、格子 -->
-      <section class="lib" data-panel="stickers" aria-label="贴纸素材库">
-        <div class="lib-find">
-          <label class="find"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="stickerSearch" type="search" autocomplete="off" placeholder="搜咖啡、bus、heart…" aria-label="搜索贴纸"></label>
-          <button type="button" class="btn-line" id="stickerUploadBtn" title="上传自己的图片，裁剪后加入素材库"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg><span>上传</span></button>
+        <!-- 手机上的关闭按钮 -->
+        <div class="flex items-center justify-between px-4 pt-4 lg:hidden">
+          <span class="font-hand text-2xl font-bold text-mint-700">Little Days</span>
+          <button id="sidebarClose" type="button" class="icon-btn" aria-label="关闭侧边栏">
+            <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+        </div>
+
+        <!-- 侧边栏标签：只显示一块内容，不用一直往下滚（由 app.js 切换） -->
+        <nav id="sideTabs" class="side-tabs" role="tablist" aria-label="侧边栏内容">
+          <button type="button" role="tab" data-tab="canvas">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>画布</button>
+          <button type="button" role="tab" data-tab="stickers">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>贴纸</button>
+          <button type="button" role="tab" data-tab="tools">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 10h.01M15 10h.01M8.5 14.5c1.8 1.8 5.2 1.8 7 0" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>工具</button>
+          <button type="button" role="tab" data-tab="journal">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h10a2 2 0 0 1 2 2v14H8a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M6 18a2 2 0 0 1 2-2h10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>手账</button>
+        </nav>
+
+        <!-- 6-1 我的手账 -->
+        <section class="side-section" data-panel="journal">
+          <div class="side-head">
+            <h2>我的手账 <span id="journalCount" class="ml-1 font-normal normal-case tracking-normal"></span></h2>
+            <button type="button" class="chip-btn" id="newJournalBtn">＋ 新建</button>
+          </div>
+          <!-- 由 app.js 的 renderJournalList() 根据 localStorage 数据生成 -->
+          <ul id="journalList" class="flex max-h-72 flex-col gap-1 overflow-y-auto"></ul>
+        </section>
+
+        <!-- 6-2 画布：尺寸、方向、背景（内置 + 上传） -->
+        <section class="side-section" data-panel="canvas">
+          <div class="side-head">
+            <h2>画布</h2>
+            <button type="button" class="chip-btn" id="bgUploadBtn">＋ 上传背景</button>
+          </div>
+          <!-- 纸张尺寸 + 横竖方向 -->
+          <div class="flex items-center gap-2">
+            <select id="pageSizeSelect" aria-label="纸张尺寸"
+              class="min-w-0 flex-1 rounded-lg border border-mint-100 bg-white px-2 py-1.5 text-sm outline-none focus:border-mint-300"></select>
+            <div class="flex shrink-0 gap-1 rounded-xl bg-mint-50 p-1" role="group" aria-label="纸张方向">
+              <button type="button" class="seg-btn px-2" id="orientPortrait" aria-pressed="true" title="竖版">
+                <svg viewBox="0 0 24 24" class="mx-auto h-4 w-4"><rect x="7" y="3" width="10" height="18" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+              </button>
+              <button type="button" class="seg-btn px-2" id="orientLandscape" aria-pressed="false" title="横版">
+                <svg viewBox="0 0 24 24" class="mx-auto h-4 w-4"><rect x="3" y="7" width="18" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+              </button>
+            </div>
+          </div>
+          <span class="text-xs text-ink-soft">背景</span>
+          <input id="bgFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+          <!-- 由 app.js 的 renderBgPanel() 生成 -->
+          <div id="bgTabs" class="flex flex-wrap gap-1" role="tablist" aria-label="背景分组"></div>
+          <div id="bgGrid" class="grid max-h-[340px] grid-cols-4 gap-1.5 overflow-y-auto pr-1"></div>
+          <div id="bgUploadsWrap" class="flex flex-col gap-1.5" hidden>
+            <span class="text-xs text-ink-soft">我上传的</span>
+            <div id="bgUploads" class="grid grid-cols-4 gap-1.5"></div>
+          </div>
+          <label id="bgFadeRow" class="flex flex-col gap-1.5" hidden>
+            <span class="field-label">图片淡化（让文字更清楚） <output id="bgFadeOut"></output></span>
+            <input id="bgFade" type="range" min="0" max="85" step="1">
+          </label>
+        </section>
+
+        <!-- 6-3 贴纸素材库：分类 + 搜索，点击或拖到纸上 -->
+        <section class="side-section" data-panel="stickers">
+          <div class="side-head">
+            <h2>贴纸素材库</h2>
+            <span class="flex items-center gap-2">
+              <span id="stickerCount" class="text-xs text-ink-soft"></span>
+              <button type="button" class="chip-btn" id="stickerUploadBtn" title="上传自己的图片，裁剪后加入素材库">＋ 上传</button>
+            </span>
+          </div>
           <input id="stickerFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-        </div>
-        <!-- 风格表可以收起；收起后这一行写着当前风格，点它再展开（由 app.js 填当前风格） -->
-        <div class="lib-bar">
-          <p class="lib-tip"><span id="stickerCount"></span> · 点一下贴上，或拖到纸上</p>
-          <button type="button" id="styleToggle" aria-expanded="true" aria-controls="stickerSets"><span id="styleNow" class="style-now"></span><span class="tgl"><span id="styleToggleText">收起风格</span><svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></span></button>
-        </div>
-        <div id="stickerSets" class="lib-styles" role="group" aria-label="素材风格"></div>
-        <div id="stickerTabs" class="lib-cats" role="tablist" aria-label="贴纸分类"></div>
-        <!-- 由 app.js 的 renderStickerLibrary() 根据 STICKERS 生成 -->
-        <div id="stickerGrid" class="lib-grid"></div>
-      </section>
+          <input id="stickerSearch" type="search" autocomplete="off" placeholder="搜索：咖啡、bus、heart…" aria-label="搜索贴纸"
+            class="w-full rounded-lg border border-mint-100 bg-white px-3 py-1.5 text-sm outline-none placeholder:text-ink-soft/60 focus:border-mint-300">
+          <div class="lib-row"><span class="lib-label">风格</span>
+            <div id="stickerSets" class="flex flex-wrap gap-1.5" role="group" aria-label="素材风格"></div></div>
+          <div class="lib-row"><span class="lib-label">分类</span>
+            <div id="stickerTabs" class="flex flex-wrap gap-1" role="tablist" aria-label="贴纸分类"></div></div>
+          <!-- 由 app.js 的 renderStickerLibrary() 根据 STICKERS 生成 -->
+          <div id="stickerGrid" class="grid max-h-[300px] grid-cols-4 gap-1.5 overflow-y-auto pr-1"></div>
+          <p class="text-xs leading-relaxed text-ink-soft">点击贴到纸上，或按住拖到纸上任意位置。点“＋ 上传”可以把自己的图片裁剪成贴纸，放在“我的上传”里。</p>
+        </section>
 
-      <!-- 画布：尺寸、方向、背景（内置 + 上传） -->
-      <section class="pane" data-panel="canvas" aria-label="画布">
-        <h2>画布</h2>
-        <div class="row2">
-          <label class="sel"><select id="pageSizeSelect" aria-label="纸张尺寸"></select><svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></label>
-          <div class="seg" role="group" aria-label="纸张方向">
-            <button type="button" id="orientPortrait" aria-pressed="true">竖版</button>
-            <button type="button" id="orientLandscape" aria-pressed="false">横版</button>
-          </div>
-        </div>
-        <p id="pageSizeLabel" class="note"></p>
-        <div class="row-between"><h3>背景</h3>
-          <button type="button" class="btn-line" id="bgUploadBtn"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg><span>上传背景</span></button></div>
-        <input id="bgFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-        <!-- 由 app.js 的 renderBgPanel() 生成 -->
-        <div id="bgTabs" class="lib-cats" role="tablist" aria-label="背景分组"></div>
-        <label id="bgFadeRow" class="p-s bg-fade" hidden><span class="p-n">图片淡化</span><input id="bgFade" type="range" min="0" max="85" step="1" title="图片淡化（让文字更清楚）"><output id="bgFadeOut"></output></label>
-        <div id="bgUploadsWrap" class="stack" hidden>
-          <h4>我上传的</h4>
-          <div id="bgUploads" class="bg-grid"></div>
-        </div>
-        <div id="bgGrid" class="bg-grid"></div>
-      </section>
+        <!-- 6-4 小工具：每个工具是一个可折叠的 <details> -->
+        <section class="side-section" data-panel="tools">
+          <div class="side-head"><h2>小工具</h2></div>
 
-      <!-- 小工具：每个工具可以折叠 -->
-      <section class="pane" data-panel="tools" aria-label="小工具">
-        <h2>小工具</h2>
-        <details class="tool" open>
-          <summary>心情打卡 <span id="moodSummary" class="tool-sub"></span></summary>
-          <div class="tool-body">
-            <div id="moodPicker" class="moods" role="group" aria-label="这一页的心情"></div>
-            <div class="row-between note"><span>最近 7 页</span><div id="moodHistory" class="mood-history"></div></div>
-          </div>
-        </details>
-        <details class="tool" open>
-          <summary>日期天气印章</summary>
-          <div class="tool-body">
-            <div id="weatherPicker" class="wx" role="group" aria-label="天气"></div>
-            <div class="stamp-make">
+          <!-- 工具 1：心情打卡 -->
+          <details class="tool" open>
+            <summary>心情打卡 <span id="moodSummary" class="tool-sub"></span></summary>
+            <div class="tool-body">
+              <div id="moodPicker" class="grid grid-cols-3 gap-1.5" role="group" aria-label="这一页的心情"></div>
+              <div class="flex items-center justify-between text-xs text-ink-soft">
+                <span>最近 7 页</span>
+                <div id="moodHistory" class="flex items-center gap-1.5"></div>
+              </div>
+            </div>
+          </details>
+
+          <!-- 工具 2：日期天气印章 -->
+          <details class="tool" open>
+            <summary>日期天气印章</summary>
+            <div class="tool-body">
+              <div id="weatherPicker" class="grid grid-cols-4 gap-1" role="group" aria-label="天气"></div>
+              <!-- 样式、底色、线稿、做旧、颜色（由 app.js 的 buildStampControls() 生成） -->
+              <div id="stampOptions" class="flex flex-col gap-2"></div>
               <!-- 按当前选择实时预览 -->
-              <div class="stamp-side"><div id="stampPreview" class="stamp-preview"></div>
-                <button type="button" id="stampBtn" class="btn-main">盖章</button></div>
-              <!-- 样式、底色、做旧、颜色（由 app.js 的 buildStampControls() 生成） -->
-              <div id="stampOptions" class="stack"></div>
+              <div class="flex items-center gap-3">
+                <div id="stampPreview" class="stamp-preview h-24 w-24 shrink-0"></div>
+                <button type="button" id="stampBtn" class="flex-1 rounded-full bg-mint-500 py-2 text-sm font-medium text-white hover:bg-mint-700">盖章</button>
+              </div>
+              <p class="text-xs leading-relaxed text-ink-soft">印章上有这一页的日期、天气，打过卡还会带上心情。盖好后选中它，右侧还能随时换样式。</p>
             </div>
-            <p class="note">印章上有这一页的日期、天气，打过卡还会带上心情。盖好后选中它，还能随时换样式。</p>
-          </div>
-        </details>
-        <details class="tool" open>
-          <summary>字数统计</summary>
-          <div class="tool-body">
-            <div class="row-between">
-              <span><b id="wordCount" class="big-n">0</b> <span class="note">个英文单词</span></span>
-              <label class="note goal">目标 <input id="wordGoal" type="number" min="1" max="2000" inputmode="numeric"></label>
+          </details>
+
+          <!-- 工具 3：字数统计 -->
+          <details class="tool" open>
+            <summary>字数统计</summary>
+            <div class="tool-body">
+              <div class="flex items-baseline justify-between gap-2">
+                <span><b id="wordCount" class="text-2xl font-bold tabular-nums">0</b> <span class="text-xs text-ink-soft">words</span></span>
+                <label class="flex items-center gap-1 text-xs text-ink-soft">目标
+                  <input id="wordGoal" type="number" min="1" max="2000" inputmode="numeric"
+                    class="w-16 rounded-md border border-mint-100 bg-white px-1.5 py-0.5 text-right tabular-nums text-ink">
+                </label>
+              </div>
+              <div class="h-2 overflow-hidden rounded-full bg-mint-100" role="progressbar" aria-label="字数目标进度" id="wordProgress" aria-valuemin="0" aria-valuemax="100">
+                <div id="wordBar" class="h-full rounded-full bg-mint-500 transition-all" style="width:0"></div>
+              </div>
+              <p id="wordMsg" class="text-xs text-ink-soft"></p>
             </div>
-            <div class="bar" role="progressbar" aria-label="字数目标进度" id="wordProgress" aria-valuemin="0" aria-valuemax="100"><div id="wordBar" style="width:0"></div></div>
-            <p id="wordMsg" class="note"></p>
-          </div>
-        </details>
-      </section>
-
-      <!-- 我的手账 -->
-      <section class="pane" data-panel="journal" aria-label="我的手账">
-        <div class="row-between"><h2>我的手账 <span id="journalCount" class="cnt"></span></h2>
-          <button type="button" class="btn-line" id="newJournalBtn"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg><span>新建</span></button></div>
-        <!-- 由 app.js 的 renderJournalList() 根据 localStorage 数据生成 -->
-        <ul id="journalList" class="books"></ul>
-      </section>
-
-      <!-- 属性：钉在左页下方的鉴定签。横版时移到右页纸的下面，手机上移到底部（app.js 的 homeSlip()） -->
-      <aside id="inspector" class="slip" aria-label="属性面板">
-        <!-- 收成一条时：点这一条展开；删除、解除固定不用展开也能点 -->
-        <div class="slip-strip">
-          <button type="button" id="inspectorOpen" aria-controls="inspector" aria-expanded="false"><span>属性</span><span id="slipName" class="user-text"></span><span class="tgl">展开<svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></span></button>
-          <div class="strip-acts">
-            <button type="button" id="stripUnlock" title="解除固定（Ctrl/⌘+L）" hidden><svg class="ico" aria-hidden="true"><use href="#i-lock"/></svg><span>解除</span></button>
-            <button type="button" id="stripDelete" class="danger" title="删除（Delete）"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg><span>删除</span></button>
-          </div>
-        </div>
-        <div class="slip-x">
-          <button type="button" id="inspectorCollapse" class="ib" title="收起属性，多看几张贴纸" aria-label="收起属性面板" aria-controls="inspector" aria-expanded="true"><svg class="ico" aria-hidden="true"><use href="#i-chev"/></svg></button>
-          <button type="button" id="inspectorClose" class="ib" title="取消选中" aria-label="取消选中，关闭属性面板"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
-        </div>
-        <!-- 由 app.js 的 renderInspector() 根据选中的元素生成 -->
-        <div id="inspectorBody" class="props"></div>
+          </details>
+        </section>
       </aside>
-    </aside>
 
-    <!-- 右页：手账纸 -->
-    <main class="right">
-      <!-- 可滚动的“桌面”，手账纸居中放在上面 -->
-      <div id="canvasViewport" class="stage">
-        <!-- page-frame 的尺寸由 JS 按比例缩放计算，负责占位 -->
-        <div id="pageFrame" class="frame">
-          <!-- journal-page 的逻辑尺寸由当前纸张决定（默认 A4 794×1123），用 transform 缩放 -->
-          <div id="journalPage" class="journal-page" style="width:794px;height:1123px">
-            <!-- 纸张背景：内置样式或上传的图片都画在这张 canvas 上，导出时用同一套绘制代码 -->
-            <canvas id="bgCanvas" aria-hidden="true"></canvas>
-            <!-- 元素层：文字块和贴纸都会放进这里 -->
-            <div id="elementLayer"></div>
-            <!-- 空状态提示：画布没有元素时显示 -->
-            <div id="emptyHint" class="empty-hint">
-              <p class="eh-1">Start your day here.</p>
-              <p class="eh-2">双击纸面空白处写一段日记，或从贴纸里挑一张贴上</p>
+      <!-- ⑦ 中间：画布区域 -->
+      <main class="flex min-w-0 flex-1 flex-col">
+        <!-- 可滚动的“桌面”，手账纸居中放在上面 -->
+        <!-- 注意：这里不用 justify-center，而是给纸张 m-auto 居中。
+             放大后纸张比窗口大时，justify-center 会让左边一截滚不到 -->
+        <div id="canvasViewport" class="desk relative flex min-h-0 flex-1 items-start overflow-auto p-4 sm:p-8">
+          <!-- page-frame 的尺寸由 JS 按比例缩放计算，负责占位 -->
+          <div id="pageFrame" class="relative mx-auto shrink-0">
+            <!-- journal-page 的逻辑尺寸由当前纸张决定（默认 A4 794×1123），用 transform 缩放 -->
+            <div id="journalPage"
+              class="journal-page absolute left-0 top-0 origin-top-left overflow-hidden rounded-sm bg-paper shadow-page"
+              style="width:794px;height:1123px">
+              <!-- 纸张背景：内置样式或上传的图片都画在这张 canvas 上，导出时用同一套绘制代码 -->
+              <canvas id="bgCanvas" class="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true"></canvas>
+              <!-- 元素层：文字块和贴纸都会放进这里 -->
+              <div id="elementLayer" class="absolute inset-0"></div>
+              <!-- 选中元素时，上方浮出的快捷工具条：复制、翻转、图层、固定、删除（由 app.js 填充和定位） -->
+              <div id="elToolbar" class="el-toolbar" role="toolbar" aria-label="元素快捷操作" hidden></div>
+              <!-- 空状态提示：画布没有元素时显示 -->
+              <div id="emptyHint" class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 text-center">
+                <p class="font-hand text-4xl text-mint-500">Start your day here.</p>
+                <p class="text-sm text-ink-soft">双击纸面空白处写一段日记，或从左侧添加贴纸</p>
+              </div>
             </div>
           </div>
         </div>
-      </div>
-    </main>
+        <!-- 画布底部状态条：纸张尺寸 + 缩放控制 -->
+        <footer class="flex h-10 shrink-0 items-center justify-between gap-3 border-t border-mint-100 bg-white/70 px-4 text-xs text-ink-soft">
+          <span id="pageSizeLabel" class="truncate">A4 · 210 × 297 mm</span>
+          <div class="flex shrink-0 items-center gap-1">
+            <button type="button" id="zoomOut" class="zoom-btn" title="缩小" aria-label="缩小">−</button>
+            <button type="button" id="zoomLabel" class="zoom-btn w-14 tabular-nums" title="点击回到 100%">100%</button>
+            <button type="button" id="zoomIn" class="zoom-btn" title="放大（也可以按住 Ctrl/⌘ 滚动滚轮）" aria-label="放大">＋</button>
+            <button type="button" id="zoomFit" class="zoom-btn px-2" title="适应窗口">适应</button>
+          </div>
+        </footer>
+      </main>
+
+      <!-- ⑧ 右侧：属性面板（桌面常驻；窄屏选中元素时变成底部抽屉） -->
+      <aside id="inspector" class="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-l border-mint-100 bg-white p-4" aria-label="属性面板">
+        <div class="side-head">
+          <h2>属性</h2>
+          <button type="button" id="addTextMini" class="chip-btn ml-auto mr-1" title="添加文字块">＋ 文字</button>
+          <!-- 宽屏：把属性面板收到右边，画布变大；收起后右边缘留一个“属性”小标签，点它展开 -->
+          <button type="button" id="inspectorCollapse" class="icon-btn hidden xl:inline-grid" title="收起属性面板" aria-label="收起属性面板" aria-controls="inspector" aria-expanded="true">
+            <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button type="button" id="inspectorClose" class="icon-btn xl:hidden" aria-label="收起属性面板">
+            <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <button type="button" id="addTextSide" class="w-full rounded-xl border border-dashed border-mint-300 py-2.5 text-sm text-mint-700 hover:bg-mint-50">
+          ＋ 添加文字块
+        </button>
+        <!-- 由 app.js 的 renderInspector() 根据选中的元素生成 -->
+        <div id="inspectorBody" class="flex flex-col gap-4"></div>
+      </aside>
+      <!-- 属性面板收起后，贴在右边缘的展开标签 -->
+      <button type="button" id="inspectorOpen" class="inspector-tab" title="展开属性面板" aria-label="展开属性面板" aria-controls="inspector" aria-expanded="false">
+        <svg viewBox="0 0 24 24" class="h-4 w-4"><path d="M15 6l-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>属性</span>
+      </button>
+    </div>
   </div>
 
-  <!-- ========== 弹窗 ========== -->
-  <!-- 确认弹窗：删除手账、清空页面等不可撤回的操作都用它 -->
-  <div id="confirmModal" class="dlg hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
-    <div class="card dlg-s">
-      <h3 id="confirmTitle" class="h2"></h3>
-      <p id="confirmText" class="dlg-t user-text"></p>
-      <div class="dlg-b">
-        <button id="confirmCancel" type="button" class="btn-line">取消</button>
-        <button id="confirmOk" type="button" class="btn-main danger"></button>
+  <!-- ⑩ 确认弹窗：删除手账、清空页面等不可撤回的操作都用它 -->
+  <div id="confirmModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="w-full max-w-sm rounded-2xl bg-white p-5 shadow-page">
+      <h3 id="confirmTitle" class="text-base font-bold"></h3>
+      <p id="confirmText" class="mt-2 text-sm leading-relaxed text-ink-soft"></p>
+      <div class="mt-5 flex justify-end gap-2">
+        <button id="confirmCancel" type="button" class="rounded-full px-4 py-1.5 text-sm hover:bg-mint-50">取消</button>
+        <button id="confirmOk" type="button" class="rounded-full bg-peach-500 px-4 py-1.5 text-sm font-medium text-white hover:brightness-95"></button>
       </div>
     </div>
   </div>
 
-  <!-- 导出弹窗：左边预览，右边选项和操作 -->
-  <div id="exportModal" class="dlg hidden" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
-    <div class="card dlg-l">
-      <div class="dlg-view">
-        <img id="exportPreview" alt="导出预览">
-        <p id="exportLoading" class="loading">正在生成…</p>
+  <!-- ⑪ 导出弹窗：左边预览，右边选项和操作 -->
+  <div id="exportModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <div class="flex max-h-full w-full max-w-3xl flex-col gap-5 overflow-auto rounded-2xl bg-white p-5 shadow-page md:flex-row">
+      <!-- 预览 -->
+      <div class="relative flex min-h-[240px] min-w-0 flex-1 items-center justify-center rounded-xl bg-canvas p-4">
+        <img id="exportPreview" alt="导出预览" class="max-h-[62vh] w-auto max-w-full rounded-sm shadow-page">
+        <p id="exportLoading" class="absolute text-sm text-ink-soft">正在生成…</p>
       </div>
-      <div class="dlg-side">
-        <h3 id="exportTitle" class="h2">导出图片</h3>
-        <div class="row-between"><span class="p-n">格式</span>
-          <div id="exportFormat" class="seg" role="group" aria-label="图片格式">
-            <button type="button" data-format="png" aria-pressed="true">PNG</button>
-            <button type="button" data-format="jpeg" aria-pressed="false">JPG</button>
-          </div></div>
-        <div class="row-between"><span class="p-n">清晰度</span>
-          <div id="exportScale" class="seg" role="group" aria-label="清晰度">
-            <button type="button" data-scale="1" aria-pressed="false">标准</button>
-            <button type="button" data-scale="2" aria-pressed="true">高清</button>
-            <button type="button" data-scale="3" aria-pressed="false">打印</button>
-          </div></div>
-        <p id="exportInfo" class="note nums"></p>
-        <p class="note">“打印”档约 288 dpi，按 A4 打印最清楚；截图分享选“高清”就够了。</p>
-        <div class="dlg-acts">
-          <button type="button" id="exportDownload" class="btn-main">下载图片</button>
-          <div class="btn-2">
-            <button type="button" id="exportCopy" class="btn-line">复制图片</button>
-            <button type="button" id="exportPrint" class="btn-line">打印</button>
+      <!-- 选项 -->
+      <div class="flex w-full shrink-0 flex-col gap-4 md:w-64">
+        <h3 id="exportTitle" class="text-base font-bold">导出图片</h3>
+
+        <div class="flex flex-col gap-2">
+          <span class="field-label">格式</span>
+          <div id="exportFormat" class="flex gap-1 rounded-xl bg-mint-50 p-1" role="group" aria-label="图片格式">
+            <button type="button" class="seg-btn" data-format="png" aria-pressed="true">PNG</button>
+            <button type="button" class="seg-btn" data-format="jpeg" aria-pressed="false">JPG</button>
           </div>
-          <button type="button" id="exportClose" class="btn-text">关闭</button>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <span class="field-label">清晰度</span>
+          <div id="exportScale" class="flex gap-1 rounded-xl bg-mint-50 p-1" role="group" aria-label="清晰度">
+            <button type="button" class="seg-btn" data-scale="1" aria-pressed="false">标准</button>
+            <button type="button" class="seg-btn" data-scale="2" aria-pressed="true">高清</button>
+            <button type="button" class="seg-btn" data-scale="3" aria-pressed="false">打印</button>
+          </div>
+        </div>
+
+        <p id="exportInfo" class="text-xs tabular-nums text-ink-soft"></p>
+        <p class="rounded-xl bg-mint-50 p-3 text-xs leading-relaxed text-ink-soft">
+          导出的图片始终是浅色纸面，适合打印。“打印”档约 288 dpi，按 A4 打印最清楚；截图分享选“高清”就够了。
+        </p>
+
+        <div class="mt-auto flex flex-col gap-2">
+          <button type="button" id="exportDownload" class="rounded-full bg-mint-500 py-2 text-sm font-medium text-white hover:bg-mint-700 disabled:opacity-50">下载图片</button>
+          <div class="flex gap-2">
+            <button type="button" id="exportCopy" class="tool-btn">复制图片</button>
+            <button type="button" id="exportPrint" class="tool-btn">打印</button>
+          </div>
+          <button type="button" id="exportClose" class="rounded-full py-1.5 text-sm text-ink-soft hover:bg-mint-50">关闭</button>
         </div>
       </div>
     </div>
@@ -291,11 +359,11 @@
   <!-- 打印专用：打印时页面上只显示这张图 -->
   <img id="printImage" alt="">
 
-  <!-- 裁剪弹窗：上传贴纸、换头像都用它 -->
-  <div id="cropModal" class="dlg hidden" role="dialog" aria-modal="true" aria-labelledby="cropTitle">
-    <div class="card dlg-l">
+  <!-- ⑫ 裁剪弹窗：上传贴纸、换头像都用它 -->
+  <div id="cropModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 p-4" role="dialog" aria-modal="true" aria-labelledby="cropTitle">
+    <div class="flex max-h-full w-full max-w-3xl flex-col gap-5 overflow-auto rounded-2xl bg-white p-5 shadow-page md:flex-row">
       <!-- 裁剪区：拖动框移动，拖四角调大小 -->
-      <div class="dlg-view">
+      <div class="flex min-w-0 flex-1 items-center justify-center rounded-xl bg-canvas p-3">
         <div id="cropStage" class="crop-stage">
           <img id="cropImg" alt="要裁剪的图片" draggable="false">
           <div id="cropBox" class="crop-box">
@@ -304,66 +372,89 @@
           </div>
         </div>
       </div>
-      <div class="dlg-side">
-        <h3 id="cropTitle" class="h2">裁剪贴纸</h3>
-        <div id="cropShapeRow" class="row-between"><span class="p-n">形状</span>
-          <div id="cropShapes" class="seg" role="group" aria-label="裁剪形状">
-            <button type="button" data-shape="free">自由</button>
-            <button type="button" data-shape="square">正方形</button>
-            <button type="button" data-shape="circle">圆形</button>
-          </div></div>
-        <label id="cropWhiteRow" class="check"><input type="checkbox" id="cropRemoveWhite"><span>去掉白色背景（图片四周是白底时好用）</span></label>
-        <label id="cropNameRow" class="stack"><span class="p-n">贴纸名字</span>
-          <input id="cropName" class="line-in user-text" type="text" maxlength="20" placeholder="比如：我家的猫"></label>
-        <div class="stack"><span class="p-n">预览</span>
-          <div class="stamp-preview crop-pv"><img id="cropPreview" alt="裁剪预览"></div></div>
-        <div class="dlg-b">
-          <button type="button" id="cropCancel" class="btn-line">取消</button>
-          <button type="button" id="cropOk" class="btn-main">加入素材库</button>
+      <!-- 选项 -->
+      <div class="flex w-full shrink-0 flex-col gap-4 md:w-60">
+        <h3 id="cropTitle" class="text-base font-bold">裁剪贴纸</h3>
+        <div id="cropShapeRow" class="flex flex-col gap-2">
+          <span class="field-label">形状</span>
+          <div id="cropShapes" class="flex gap-1 rounded-xl bg-mint-50 p-1" role="group" aria-label="裁剪形状">
+            <button type="button" class="seg-btn" data-shape="free">自由</button>
+            <button type="button" class="seg-btn" data-shape="square">正方形</button>
+            <button type="button" class="seg-btn" data-shape="circle">圆形</button>
+          </div>
+        </div>
+        <label id="cropWhiteRow" class="flex items-center gap-2 text-sm">
+          <input type="checkbox" id="cropRemoveWhite" class="h-4 w-4 accent-mint-500">
+          去掉白色背景（图片四周是白底时好用）
+        </label>
+        <label id="cropNameRow" class="flex flex-col gap-1.5">
+          <span class="field-label">贴纸名字</span>
+          <input id="cropName" type="text" maxlength="20" placeholder="比如：我家的猫"
+            class="rounded-lg border border-mint-100 bg-white px-3 py-1.5 text-sm outline-none focus:border-mint-300">
+        </label>
+        <div class="flex flex-col gap-1.5">
+          <span class="field-label">预览</span>
+          <div class="stamp-preview flex h-28 items-center justify-center"><img id="cropPreview" alt="裁剪预览" class="max-h-full max-w-full"></div>
+        </div>
+        <div class="mt-auto flex gap-2">
+          <button type="button" id="cropCancel" class="flex-1 rounded-full py-2 text-sm text-ink-soft hover:bg-mint-50">取消</button>
+          <button type="button" id="cropOk" class="flex-1 rounded-full bg-mint-500 py-2 text-sm font-medium text-white hover:bg-mint-700">加入素材库</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 个人中心 -->
-  <div id="profileModal" class="dlg hidden" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
-    <div class="card dlg-m">
-      <div class="row-between"><h3 id="profileTitle" class="h2">个人中心</h3>
-        <button type="button" id="profileClose" class="ib" aria-label="关闭个人中心"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <!-- ⑬ 个人中心 -->
+  <div id="profileModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+    <div class="flex max-h-full w-full max-w-2xl flex-col gap-5 overflow-auto rounded-2xl bg-white p-6 shadow-page">
+      <div class="flex items-start justify-between gap-3">
+        <h3 id="profileTitle" class="text-lg font-bold">个人中心</h3>
+        <button type="button" id="profileClose" class="icon-btn" aria-label="关闭个人中心">
+          <svg viewBox="0 0 24 24" class="h-5 w-5"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
       <!-- 资料：头像、昵称、签名 -->
-      <section class="who">
-        <button type="button" id="profileAvatar" class="ava ava-lg user-text" title="点击更换头像" aria-label="更换头像"></button>
+      <section class="flex flex-wrap items-center gap-5 rounded-2xl bg-mint-50 p-5">
+        <button type="button" id="profileAvatar" class="avatar-lg" title="点击更换头像" aria-label="更换头像"></button>
         <input id="avatarFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
-        <div class="who-t">
-          <input id="profileName" class="line-in who-n user-text" type="text" maxlength="20" placeholder="给自己起个名字" aria-label="名字">
-          <input id="profileBio" class="line-in user-text" type="text" maxlength="40" placeholder="写一句签名，比如：慢慢记录小日子" aria-label="签名">
-          <span id="profileSince" class="note"></span>
+        <div class="flex min-w-0 flex-1 flex-col gap-2">
+          <input id="profileName" type="text" maxlength="20" placeholder="给自己起个名字"
+            class="rounded-lg border border-transparent bg-white px-3 py-1.5 text-lg font-bold outline-none focus:border-mint-300">
+          <input id="profileBio" type="text" maxlength="40" placeholder="写一句签名，比如：慢慢记录小日子"
+            class="rounded-lg border border-transparent bg-white px-3 py-1.5 text-sm text-ink-soft outline-none focus:border-mint-300">
+          <span id="profileSince" class="text-xs text-ink-soft"></span>
         </div>
       </section>
       <!-- 统计 -->
-      <section class="stack">
-        <h4>我的记录</h4>
-        <div id="profileStats" class="stats"></div>
-        <div id="profileMoods" class="tags"></div>
-        <div id="profileTopStickers" class="tags"></div>
+      <section class="flex flex-col gap-3">
+        <h4 class="field-label font-bold">我的记录</h4>
+        <div id="profileStats" class="grid grid-cols-2 gap-2 sm:grid-cols-4"></div>
+        <div id="profileMoods" class="flex flex-wrap items-center gap-2 text-xs text-ink-soft"></div>
+        <div id="profileTopStickers" class="flex flex-wrap items-center gap-2 text-xs text-ink-soft"></div>
       </section>
       <!-- 设置 -->
-      <section class="line-b"><span>八音盒背景音乐</span><button type="button" id="profileMusic" class="btn-line">音乐设置</button></section>
+      <section class="flex flex-col gap-3">
+        <h4 class="field-label font-bold">设置</h4>
+        <div class="flex items-center justify-between gap-3 rounded-xl border border-mint-100 px-4 py-3">
+          <span class="text-sm">八音盒背景音乐</span>
+          <button type="button" id="profileMusic" class="chip-btn">音乐设置</button>
+        </div>
+      </section>
       <!-- 数据备份 -->
-      <section class="stack">
-        <h4>数据备份</h4>
-        <p class="note">所有手账、上传的背景和贴纸都只存在这个浏览器里。换电脑、换浏览器或清理浏览器数据前，先导出一份备份；以后用“导入备份”就能恢复。</p>
-        <div class="btn-2">
-          <button type="button" id="backupExport" class="btn-main">导出备份</button>
-          <button type="button" id="backupImport" class="btn-line">导入备份</button>
+      <section class="flex flex-col gap-3">
+        <h4 class="field-label font-bold">数据备份</h4>
+        <p class="text-xs leading-relaxed text-ink-soft">所有手账、上传的背景和贴纸都只存在这个浏览器里。换电脑、换浏览器或清理浏览器数据前，先导出一份备份；以后用“导入备份”就能恢复。</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="backupExport" class="rounded-full bg-mint-500 px-4 py-2 text-sm font-medium text-white hover:bg-mint-700">导出备份</button>
+          <button type="button" id="backupImport" class="rounded-full border border-mint-100 px-4 py-2 text-sm hover:bg-mint-50">导入备份</button>
           <input id="backupFile" type="file" accept="application/json,.json" hidden>
         </div>
       </section>
     </div>
   </div>
 
-  <!-- 轻提示（toast） -->
-  <div id="toast" class="toast" role="status"></div>
+  <!-- ⑨ 轻提示（toast），用于“这个功能还没做”这类反馈 -->
+  <div id="toast" class="pointer-events-none fixed bottom-14 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink px-4 py-2 text-sm text-white opacity-0 transition-opacity"></div>
 
   <!-- 贴纸素材（Fluent Emoji，MIT 许可）：要在 app.js 之前加载 -->
   <script src="stickers/fluent-stickers.js"></script>

@@ -29,40 +29,20 @@ const frame     = $('#pageFrame');      // 占位框，尺寸 = 缩放后的纸�
 const page      = $('#journalPage');    // 真正的手账纸（逻辑尺寸 PAGE_W × PAGE_H）
 const zoomLabel = $('#zoomLabel');
 
-/* 界面用的宋体有三万多字，仍会缺极少数生僻字。手账名、昵称、贴纸名这类用户自己写的文字里
-   只要有一个字宋体没有，就整段换成系统黑体（.sys-font），不让一段里混着两种字形。 */
-let ldRanges = null;      // 宋体覆盖的字符范围，css/ld-fonts-more.css 读进来之后才有
-const isHan = (cp) => (cp >= 0x2E80 && cp < 0xFFF0) || (cp >= 0x20000 && cp < 0x40000);
-function fitUserFont(el) {
-  const text = el.value ?? el.textContent;
-  el.classList.toggle('sys-font', !!ldRanges && Array.from(text).some((ch) => {
-    const cp = ch.codePointAt(0);
-    return isHan(cp) && !ldRanges.some(([a, b]) => cp >= a && cp <= b);
-  }));
-}
-function setUserText(el, text) { el.textContent = text; fitUserFont(el); }
-document.addEventListener('input', (e) => { if (e.target.matches?.('input.user-text')) fitUserFont(e.target); });
-
-// 手机布局：竖屏窄于 820px，或者横过来的手机（很矮）。css/style.css 里用的是同一个条件
-const PHONE_MQ = window.matchMedia('(max-width: 820px), (max-height: 520px)');
-const isNarrow = () => PHONE_MQ.matches;
-
 /* ---------- 2. 画布缩放 ----------
    纸张内部永远用逻辑像素排版，外面用 CSS transform 缩放。
    zoom = 'fit' 时自动适应窗口；也可以手动放大缩小（底部按钮，或按住 Ctrl/⌘ 滚动滚轮）。 */
 let scale = 1;
 let zoom = 'fit';
+let appReady = false;   // 整个脚本加载完才设为 true
 const ZOOM_MIN = 0.2;
 const ZOOM_MAX = 3;
-const FIT_MAX = 2;        // “适应窗口”最多放大到 2 倍（小纸张也能铺满右页）
 
 function fitScale() {
   const style = getComputedStyle(viewport);
   const availW = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   const availH = viewport.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-  // 手机上打开属性面板时，露出来的纸面只有上半屏：按宽度放大，方便对着选中的元素调整
-  if (isNarrow() && document.body.classList.contains('slip-open')) return clampNum(availW / PAGE_W, ZOOM_MIN, FIT_MAX);
-  return clampNum(Math.min(availW / PAGE_W, availH / PAGE_H), ZOOM_MIN, FIT_MAX);
+  return Math.max(ZOOM_MIN, Math.min(availW / PAGE_W, availH / PAGE_H, 1));
 }
 
 function fitPage() {
@@ -70,13 +50,12 @@ function fitPage() {
   page.style.width = `${PAGE_W}px`;
   page.style.height = `${PAGE_H}px`;
   page.style.transform = `scale(${scale})`;
-  // 选中框的拖柄在纸面里会跟着一起缩放，用 --inv 抵消，让它们在屏幕上始终一样大
+  // 选中框的拖柄、浮动工具条在纸面里会跟着一起缩放，用 --inv 抵消，让它们在屏幕上始终一样大
   page.style.setProperty('--inv', String(1 / scale));
   frame.style.width  = `${PAGE_W * scale}px`;
   frame.style.height = `${PAGE_H * scale}px`;
   zoomLabel.textContent = `${Math.round(scale * 100)}%`;
-  // 纸比右页小（横版、书签这类）时，给纸加一圈影子，看得出纸边在哪里
-  page.classList.toggle('is-loose', viewport.clientWidth - PAGE_W * scale > 6 || viewport.clientHeight - PAGE_H * scale > 6);
+  if (appReady) positionToolbar();   // 页面还在加载时不定位工具条（那时选中状态还不存在）
 }
 
 function setZoom(next, anchor) {
@@ -110,55 +89,32 @@ viewport.addEventListener('wheel', (e) => {
 new ResizeObserver(fitPage).observe(viewport);
 fitPage();
 
-/* ---------- 3. 左页在手机上的样子：半屏面板 ----------
-   电脑上左页一直都在；手机上默认收起，点底栏的索引从下面升起半屏，上半屏仍然看得见纸。
-   给 body 加 sidebar-open 类时升起；点纸面、点面板上缘的横条、再点一次索引都会收起。 */
+/* ---------- 3. 手机端侧边栏抽屉 ----------
+   lg 以下屏幕，侧边栏默认移出屏幕；
+   给 body 加 sidebar-open 类时滑入，并显示遮罩。 */
+const openBtn  = $('#sidebarOpen');
 const closeBtn = $('#sidebarClose');
+const mask     = $('#sidebarMask');
 
-function setSidebar(open) {
+const isNarrow = () => window.matchMedia('(max-width: 1023.98px)').matches;
+
+function setSidebar(open, { focus = true } = {}) {
   document.body.classList.toggle('sidebar-open', open);
-  document.querySelectorAll('#sideTabs [data-tab]').forEach((b) =>
-    b.setAttribute('aria-expanded', String(open && b.getAttribute('aria-selected') === 'true')));
-  syncSlip();
+  openBtn.setAttribute('aria-expanded', String(open));
+  if (open && focus && isNarrow()) closeBtn.focus();
 }
-// 用户自己收起面板：是想看整页，所以先取消选中，不让刚贴上那张的属性面板接着弹出来
-function dismissSidebar() {
-  if (isNarrow() && document.body.classList.contains('sidebar-open')) select(null);
-  setSidebar(false);
-}
-closeBtn.addEventListener('click', dismissSidebar);
+openBtn.addEventListener('click', () => setSidebar(true));
+closeBtn.addEventListener('click', () => setSidebar(false));
+mask.addEventListener('click', () => setSidebar(false));
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') dismissSidebar();
+  if (e.key === 'Escape') setSidebar(false);
 });
-
-/* 属性面板什么时候打开：选中了元素就打开；手机上半屏面板开着时先不打开，免得两块叠在一起。
-   手机上打开它会让纸面变大，所以手指还按着的时候先不动，松手后再打开，拖动才不会跑偏。 */
-let pointerHeld = false;
-for (const [type, held] of [['pointerdown', true], ['pointerup', false], ['pointercancel', false]]) {
-  window.addEventListener(type, () => { pointerHeld = held; if (!held) setTimeout(syncSlip, 0); }, true);
-}
-function syncSlip() {
-  if (pointerHeld && isNarrow()) return;
-  const cls = document.body.classList;
-  const open = cls.contains('has-selection') && !(isNarrow() && cls.contains('sidebar-open'));
-  if (cls.contains('slip-open') === open) return;
-  cls.toggle('slip-open', open);
-  if (isNarrow()) requestAnimationFrame(() => { fitPage(); if (open) revealSelected(); });
-}
-// 把选中的元素滚到露出来的那块纸面中间
-function revealSelected() {
-  const node = $('#textEditor') || document.querySelector('#elementLayer .el.is-selected');
-  if (!node) return;
-  const a = node.getBoundingClientRect(), b = viewport.getBoundingClientRect();
-  viewport.scrollTop += a.top + a.height / 2 - (b.top + b.height / 2);
-  viewport.scrollLeft += a.left + a.width / 2 - (b.left + b.width / 2);
-}
 
 /* ---------- 4. 轻提示 toast ---------- */
 const toastEl = $('#toast');
 let toastTimer;
 function toast(msg) {
-  setUserText(toastEl, msg);
+  toastEl.textContent = msg;
   toastEl.style.opacity = '1';
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 1800);
@@ -186,48 +142,19 @@ try { localStorage.removeItem('littledays.theme'); } catch (e) { /* 忽略 */ }
    读写都包在 try/catch 里：隐私模式或存储满了也不会让页面崩掉。 */
 const STORE_KEY = 'littledays.v1';
 const DEFAULT_TITLE = 'Untitled day';
-const NEW_PAPER = 'sheet';
-const ASIDE_PREFIX = STORE_KEY + '.unreadable-';        // 读不出来的原文另存在这里，只增不删
-const NOTICE_KEY = 'littledays.unreadableNotice';       // 主人还没关掉“已另存”的提示
-let keepOriginal = false;                               // 原文读不出来又没能另存：这一页不再写手账记录
-
-// 读得出来、像手账数据才返回它：列表里要有手账，每一本、每一个元素都得是对象
-function parseData(raw) {
-  const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
-  try {
-    const d = JSON.parse(raw);
-    const ok = isObj(d) && Array.isArray(d.journals) && d.journals.length > 0 && d.journals.every((j) =>
-      isObj(j) && (j.elements == null || (Array.isArray(j.elements) && j.elements.every(isObj))));
-    return ok ? d : null;
-  } catch (e) {
-    return null;
-  }
-}
-
-// 把原文一字不差另存一份，读回来核对一致才算数；同样的内容已经存过就不再存
-function setAside(raw) {
-  try {
-    if (Object.keys(localStorage).some((k) => k.startsWith(ASIDE_PREFIX) && localStorage.getItem(k) === raw)) return true;
-    let n = Date.now();
-    while (localStorage.getItem(ASIDE_PREFIX + n) !== null) n++;
-    localStorage.setItem(ASIDE_PREFIX + n, raw);
-    if (localStorage.getItem(ASIDE_PREFIX + n) === raw) return true;
-    localStorage.removeItem(ASIDE_PREFIX + n);          // 存走样的这份是刚写的，撤掉
-  } catch (e) { /* 空间不够或存储报错 */ }
-  return false;
-}
 
 const Store = {
   load() {
     try {
       const raw = localStorage.getItem(STORE_KEY);
-      return raw ? parseData(raw) : null;
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && Array.isArray(parsed.journals) ? parsed : null;
     } catch (e) {
       return null;
     }
   },
   save(value) {
-    if (keepOriginal) return false;
     try {
       localStorage.setItem(STORE_KEY, JSON.stringify(value));
       return true;
@@ -247,50 +174,13 @@ function createJournal(title = DEFAULT_TITLE) {
     id: uid(), title, createdAt: now, updatedAt: now, elements: [], mood: null, weather: 'sunny',
     // 新手账沿用上一次选的纸张尺寸和方向
     page: { ...(data?.settings?.lastPage || { size: 'a4', landscape: false }) },
-    // 只有新建的手账默认用棉浆纸；以前的手账没有写 background 的，仍然是横线本（DEFAULT_BG）
-    background: { type: 'preset', preset: NEW_PAPER },
   };
 }
 
 /* ---------- 7. 启动时读取数据 ----------
-   第一次打开时，自动建一本示例手账。
-   存着东西但读不出来时，先把原文另存，存好了才新建；存不了就不写，原记录原样留着。 */
-const dataNotice = $('#dataNotice');
-function showDataNotice(text, closable) {
-  dataNotice.querySelector('p').textContent = text;
-  dataNotice.querySelector('button').hidden = !closable;
-  dataNotice.hidden = false;
-  document.body.classList.add('has-notice');
-}
-dataNotice.querySelector('button').addEventListener('click', () => {
-  try { localStorage.removeItem(NOTICE_KEY); } catch (e) { /* 忽略 */ }
-  dataNotice.hidden = true;
-  document.body.classList.remove('has-notice');
-});
-// 提示占掉多高，书就矮多少
-new ResizeObserver(() => document.documentElement.style.setProperty('--note', `${dataNotice.offsetHeight}px`)).observe(dataNotice);
-
+   第一次打开（或数据损坏）时，自动建一本示例手账。 */
 let data = Store.load();
-let showAsideNotice = false;
-if (!data) {
-  let raw = null;
-  try { raw = localStorage.getItem(STORE_KEY); } catch (e) { /* 存储被禁用 */ }
-  if (raw !== null) {
-    if (setAside(raw)) {
-      showAsideNotice = true;
-      try { localStorage.setItem(NOTICE_KEY, '1'); } catch (e) { /* 这次照样提示 */ }
-    } else {
-      keepOriginal = true;
-    }
-  }
-}
-try { showAsideNotice ||= localStorage.getItem(NOTICE_KEY) === '1'; } catch (e) { /* 忽略 */ }
-if (keepOriginal) {
-  showDataNotice('手账记录读不出来，也没能再存一份。之前的内容还在，没有动过。现在的修改不会保存，请先不要清理浏览器数据。', false);
-} else if (showAsideNotice) {
-  showDataNotice('手账记录读不出来了。之前的内容已经单独存好，没有删掉。请先不要清理浏览器数据。', true);
-}
-if (!data) {
+if (!data || data.journals.length === 0) {
   const first = createJournal('My first page');
   data = { version: 1, currentId: first.id, journals: [first] };
   Store.save(data);
@@ -341,10 +231,8 @@ const topTitle     = $('#topTitle');
 const emptyHint    = $('#emptyHint');
 let renamingId = null; // 正在侧边栏里重命名的手账 id
 
-// 图标都在 index.html 开头的图标表里，这里按名字取
-const ico = (name) => `<svg class="ico" aria-hidden="true"><use href="#i-${name}"/></svg>`;
-const ICON_EDIT = ico('edit');
-const ICON_DEL  = ico('trash');
+const ICON_EDIT = '<svg viewBox="0 0 24 24" class="h-4 w-4"><path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+const ICON_DEL  = '<svg viewBox="0 0 24 24" class="h-4 w-4"><path d="M5 7h14M10 11v5M14 11v5M7 7l1 12h8l1-12M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function renderJournalList() {
   listEl.innerHTML = '';
@@ -356,10 +244,9 @@ function renderJournalList() {
     // 9-1 正在重命名：这一行显示成输入框
     if (j.id === renamingId) {
       const input = document.createElement('input');
-      input.className = 'journal-rename user-text';
+      input.className = 'journal-rename';
       input.value = j.title;
       input.maxLength = 60;
-      fitUserFont(input);
       input.setAttribute('aria-label', '新标题');
       let done = false;
       const finish = (keep) => {
@@ -389,14 +276,14 @@ function renderJournalList() {
     open.className = 'journal-open';
     if (active) open.setAttribute('aria-current', 'page');
     const name = document.createElement('span');
-    name.className = 'user-text';
-    setUserText(name, j.title || DEFAULT_TITLE);   // 用 textContent，标题里有 < > 也不会被当成 HTML
+    name.className = 'truncate';
+    name.textContent = j.title || DEFAULT_TITLE;   // 用 textContent，标题里有 < > 也不会被当成 HTML
     const time = document.createElement('time');
     time.dateTime = new Date(j.createdAt).toISOString();
     time.textContent = fmtShort(j.createdAt);
     // 第 6 步：打过卡的手账在日期前显示心情色点
     const right = document.createElement('span');
-    right.className = 'jr-side';
+    right.className = 'flex shrink-0 items-center gap-1.5';
     if (j.mood && MOODS[j.mood]) {
       const dot = document.createElement('span');
       dot.className = 'mood-dot';
@@ -434,7 +321,7 @@ function renderJournalList() {
 function renderCurrent() {
   const j = current();
   // 正在输入标题时不要覆盖输入框，否则光标会跳到末尾
-  setUserText(topTitle, j.title || DEFAULT_TITLE);
+  topTitle.textContent = j.title || DEFAULT_TITLE;
   document.title = `${j.title || DEFAULT_TITLE} · Little Days`;
   applyPageSize(j);   // 先定纸张尺寸，后面的背景、元素都按这个尺寸画
   ensureHistory(j);   // 第 4 步：第一次打开这本手账时记下初始状态
@@ -458,7 +345,7 @@ function newJournal() {
   data.currentId = j.id;
   Store.save(data);
   renamingId = j.id;          // 新建后直接进入命名状态
-  setSidebar(true);           // 手机上确保能看到输入框（桌面无影响）
+  setSidebar(true, { focus: false }); // 手机上确保能看到输入框（桌面无影响）
   renderAll();
   toast('已新建一本手账');
 }
@@ -519,7 +406,7 @@ const modalNo   = $('#confirmCancel');
 function confirmDialog({ title, text, okText = '确定' }) {
   return new Promise((resolve) => {
     $('#confirmTitle').textContent = title;
-    setUserText($('#confirmText'), text);
+    $('#confirmText').textContent = text;
     modalOk.textContent = okText;
     const lastFocus = document.activeElement;
     modal.classList.remove('hidden');
@@ -553,12 +440,7 @@ function confirmDialog({ title, text, okText = '确定' }) {
 window.addEventListener('storage', (e) => {
   if (e.key !== STORE_KEY) return;
   const fresh = Store.load();
-  if (!fresh) return;
-  // 别的页面把读不出来的记录换成了一本不相干的新手账，本页手里还是完好的：写回去
-  if (e.oldValue !== null && !parseData(e.oldValue) && !fresh.journals.some((j) => data.journals.some((m) => m.id === j.id))) {
-    Store.save(data);
-    return;
-  }
+  if (!fresh || fresh.journals.length === 0) return;
   data = fresh;
   if (!data.journals.some((j) => j.id === data.currentId)) data.currentId = sortedJournals()[0].id;
   resetAllHistory();   // 别的标签页改了数据，本页的撤销记录已经对不上，清掉
@@ -578,7 +460,6 @@ const FONTS = {
 const INKS = [
   ['#2f2b27', '墨黑'], ['#45734f', '薄荷绿'], ['#3d6b8c', '钢笔蓝'],
   ['#c4553f', '番茄红'], ['#b07a2a', '焦糖'], ['#8a6aa0', '葡萄紫'],
-  ['#5a2f63', '苯胺紫'], ['#6b2430', '酒红'], ['#4d5230', '橄榄'], ['#3b4660', '藏青'],
 ];
 const TEXT_DEFAULTS = { size: 34, color: '#2f2b27', font: 'hand' };
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
@@ -629,7 +510,7 @@ function refreshSelection() {
     // 四个角外侧的旋转感应区（看不见）：鼠标移到角的外面会变成旋转箭头，按住拖动即可旋转
     for (const c of ['nw', 'ne', 'sw', 'se']) addHandle(node, `handle h-rotzone h-rz-${c}`, '拖动旋转');
   });
-  syncSlip();
+  renderToolbar();
 }
 
 /* ---------- 17. 把元素画到纸上 ---------- */
@@ -750,7 +631,6 @@ function removeElement(id, { silent = false } = {}) {
 function startEdit(id) {
   const item = findEl(id);
   if (!item || item.type !== 'text') return;
-  if (item.locked) { toast('这个元素已固定，先解除才能改字'); return; }
   if (editingId === id) { $('#textEditor')?.focus(); return; }
   if (editingId && editingId !== id) finishEdit();
   editingId = id;
@@ -834,9 +714,7 @@ $('#inspector').addEventListener('pointerdown', () => {
    屏幕上移动的像素要除以缩放比例 scale，换算成纸面坐标。 */
 let drag = null;
 
-let lastMoved = false;    // 刚才那一下是拖动还是点
 let cycleTimer = null;   // “再点一下选中下面那层”的延时，双击时会被取消
-let cycledId = null;     // 刚才“再点一下”选到的那个；在同一处接着点，就从它继续往下
 
 layer.addEventListener('pointerdown', (e) => {
   if (e.button > 0) return;
@@ -849,11 +727,6 @@ layer.addEventListener('pointerdown', (e) => {
   if (!item) return;
   if (editingId) finishEdit();
   const wasSelected = selectedId === item.id;
-  const slipOpen = document.body.classList.contains('slip-open');   // 手机上贴纸面板开着时，选中了也没有打开属性
-  // 三层以上叠在一起时，点到的总是最上面那个，要记得刚才已经往下选到哪一层
-  const from = wasSelected ? item.id
-    : cycledId && cycledId === selectedId && document.elementsFromPoint(e.clientX, e.clientY).includes(elNodes.get(cycledId)) ? cycledId : null;
-  cycledId = null;
   if (!wasSelected) select(item.id);
   const cls = e.target.classList;
   const mode = item.locked ? 'none'
@@ -865,13 +738,14 @@ layer.addEventListener('pointerdown', (e) => {
   const r = node.getBoundingClientRect();
   const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
   drag = {
-    id: item.id, mode, wasSelected, slipOpen, from,
+    id: item.id, mode, wasSelected,
     sx: e.clientX, sy: e.clientY, cx, cy,
     ox: item.x, oy: item.y, ow: item.w, osize: item.size, orot: item.rot || 0,
     d0: Math.hypot(e.clientX - cx, e.clientY - cy) || 1,
     a0: Math.atan2(e.clientY - cy, e.clientX - cx),
     moved: false,
   };
+  if (mode !== 'move' && mode !== 'none') page.classList.add('is-transforming');
   layer.setPointerCapture(e.pointerId);
   e.preventDefault();
 });
@@ -883,7 +757,10 @@ layer.addEventListener('pointermove', (e) => {
   if (!item || !node) return;
   const dx = (e.clientX - drag.sx) / scale;
   const dy = (e.clientY - drag.sy) / scale;
-  if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+  if (!drag.moved && Math.abs(dx) + Math.abs(dy) > 2) {
+    drag.moved = true;
+    page.classList.add('is-transforming');   // 拖动时先藏起工具条，松手再出现
+  }
   if (!drag.moved) return;
 
   if (drag.mode === 'move') {
@@ -919,28 +796,23 @@ const endDrag = (e) => {
   if (!drag) return;
   const d = drag;
   drag = null;
-  lastMoved = d.moved;
+  page.classList.remove('is-transforming');
   hideRotBadge();
   if (d.moved) {
     commit();
+    positionToolbar();
     return;
   }
-  if (d.mode === 'none' && e?.type === 'pointerup' && !d.wasSelected) toast('这个元素已固定，在属性里点“解除”就能修改');
-  // 没有拖动、而且它本来就是选中的：再点一下 → 选中重叠在它下面的那一个。属性还没打开时，这一下只是打开它的属性
-  if (d.from && d.slipOpen && e?.type === 'pointerup') {
+  if (d.mode === 'none' && e?.type === 'pointerup' && !d.wasSelected) toast('这个元素已固定，点工具条上的锁可以解除');
+  // 没有拖动、而且它本来就是选中的：再点一下 → 选中重叠在它下面的那一个
+  if (d.wasSelected && e?.type === 'pointerup') {
     const x = e.clientX, y = e.clientY;
     clearTimeout(cycleTimer);
-    cycleTimer = setTimeout(() => selectBelow(x, y, d.from), 260);
+    cycleTimer = setTimeout(() => selectBelow(x, y, d.id), 260);
   }
 };
 layer.addEventListener('pointerup', endDrag);
 layer.addEventListener('pointercancel', endDrag);
-// 手机：半屏面板开着时，点一下露出来的纸面就收起面板；拖动贴纸不算。点到的是贴纸或文字，就接着打开它的属性
-viewport.addEventListener('pointerdown', () => { lastMoved = false; }, true);
-viewport.addEventListener('pointerup', (e) => {
-  if (!isNarrow() || !document.body.classList.contains('sidebar-open') || lastMoved) return;
-  if (document.elementFromPoint(e.clientX, e.clientY)?.closest('.el')) setSidebar(false); else dismissSidebar();
-});
 
 // 在点击位置找出所有叠在一起的元素（从上到下），选中当前这个的下一个；到底了就回到最上面
 function selectBelow(x, y, currentId) {
@@ -952,9 +824,7 @@ function selectBelow(x, y, currentId) {
   if (stack.length < 2) return;
   const i = stack.findIndex((n) => n.dataset.id === currentId);
   const next = stack[(i + 1) % stack.length];
-  if (next.dataset.id === selectedId) return;   // 到底了，回到最上面：按下时已经选中它了
   select(next.dataset.id);
-  cycledId = selectedId;
   const it = findEl(next.dataset.id);
   const name = it.type === 'text' ? '文字块' : (stickerInfo(it)?.label || '贴纸');
   toast(`已选中下面一层的「${name}」，再点一次继续往下`);
@@ -963,11 +833,9 @@ function selectBelow(x, y, currentId) {
 // 双击文字块：编辑；双击空白处：在那里新建文字块
 layer.addEventListener('dblclick', (e) => {
   clearTimeout(cycleTimer);                  // 双击是要编辑，不是要选下面那层
-  // 按下时用了 setPointerCapture，双击事件的 target 会变成整个元素层，要按坐标找真正点到的元素
-  const hit = document.elementFromPoint(e.clientX, e.clientY) || e.target;
-  const node = hit.closest('.el-text');
+  const node = e.target.closest('.el-text');
   if (node) { startEdit(node.dataset.id); return; }
-  if (hit.closest('.el')) return;
+  if (e.target.closest('.el')) return;
   const rect = page.getBoundingClientRect();
   addText((e.clientX - rect.left) / scale - 10, (e.clientY - rect.top) / scale - 24);
 });
@@ -995,7 +863,7 @@ document.addEventListener('keydown', (e) => {
   const step = e.shiftKey ? 10 : 2;
   const isMoveKey = e.key.startsWith('Arrow');
   if (item.locked && (isMoveKey || e.key === 'Delete' || e.key === 'Backspace')) {
-    toast('这个元素已固定，按 Ctrl/⌘+L 或在属性里点“解除”');
+    toast('这个元素已固定，按 Ctrl/⌘+L 或点工具条上的锁解除');
     e.preventDefault();
     return;
   }
@@ -1032,6 +900,7 @@ function rotateBy(item, delta) {
   if (node) applyElStyle(node, item);
   commit(current(), { group: `rot:${item.id}` });
   syncRotSlider(item);
+  positionToolbar();
 }
 
 let rotBadge = null;
@@ -1074,21 +943,25 @@ layer.addEventListener('wheel', (e) => {
 // 属性面板里的“角度”控件：滑块 + 精确数值 + 微调按钮，文字块和贴纸共用
 function buildRotateControl(item, update) {
   const box = document.createElement('div');
-  box.className = 'rot-box';
+  box.className = 'flex flex-col gap-2';
   box.innerHTML = `
-    <div class="p-s">${ico('rotate')}
-      <span class="p-n">角度<button type="button" class="help-btn" aria-expanded="false" aria-label="怎么旋转" title="怎么旋转">?</button></span>
-      <input id="insRot" type="range" min="-180" max="180" step="1" aria-label="角度">
-      <span class="p-num"><input id="insRotNum" type="number" min="-180" max="180" step="1" aria-label="角度（度）">°</span>
+    <span class="field-label items-center">
+      <span class="flex items-center gap-1.5">角度
+        <button type="button" class="help-btn" aria-expanded="false" aria-label="怎么旋转" title="怎么旋转">?</button></span>
+      <span class="flex items-center gap-1">
+        <input id="insRotNum" type="number" min="-180" max="180" step="1" aria-label="角度（度）"
+          class="w-14 rounded-md border border-mint-100 bg-white px-1.5 py-0.5 text-right text-xs tabular-nums">°
+      </span>
+    </span>
+    <input id="insRot" type="range" min="-180" max="180" step="1" aria-label="角度">
+    <div class="flex gap-1">
+      <button type="button" class="tool-btn" data-rot="-15" title="逆时针转 15°（Shift + [）">↺15°</button>
+      <button type="button" class="tool-btn" data-rot="-1" title="逆时针转 1°（[）">↺1°</button>
+      <button type="button" class="tool-btn" data-rot="0" title="回到 0°">摆正</button>
+      <button type="button" class="tool-btn" data-rot="1" title="顺时针转 1°（]）">↻1°</button>
+      <button type="button" class="tool-btn" data-rot="15" title="顺时针转 15°（Shift + ]）">↻15°</button>
     </div>
-    <p class="rot-help" hidden>拖顶部圆点，或拖四个角的外侧旋转（按住 Shift 每次 15°）；鼠标停在元素上滚动滚轮也能转；键盘 [ ] 微调。</p>
-    <div class="p-rot" role="group" aria-label="微调角度">
-      <button type="button" data-rot="-15" title="逆时针转 15°（Shift + [）">−15°</button>
-      <button type="button" data-rot="-1" title="逆时针转 1°（[）">−1°</button>
-      <button type="button" data-rot="0" title="回到 0°">摆正</button>
-      <button type="button" data-rot="1" title="顺时针转 1°（]）">+1°</button>
-      <button type="button" data-rot="15" title="顺时针转 15°（Shift + ]）">+15°</button>
-    </div>`;
+    <p class="rot-help" hidden>拖顶部圆点，或拖四个角的外侧旋转（按住 Shift 每次 15°）；鼠标停在元素上滚动滚轮也能转；键盘 [ ] 微调。</p>`;
   const helpBtn = box.querySelector('.help-btn');
   helpBtn.addEventListener('click', () => {
     const p = box.querySelector('.rot-help');
@@ -1097,7 +970,7 @@ function buildRotateControl(item, update) {
   });
   const slider = box.querySelector('#insRot');
   const num = box.querySelector('#insRotNum');
-  const show = () => { slider.value = item.rot || 0; num.value = item.rot || 0; paintRange(slider); };
+  const show = () => { slider.value = item.rot || 0; num.value = item.rot || 0; };
   show();
   slider.addEventListener('input', () => { update({ rot: normDeg(+slider.value) }); num.value = item.rot; });
   num.addEventListener('change', () => { update({ rot: normDeg(+num.value || 0) }); show(); });
@@ -1116,19 +989,22 @@ const inspectorBody = $('#inspectorBody');
 function renderInspector() {
   inspectorBody.innerHTML = '';
   const item = selectedId ? findEl(selectedId) : null;
-  if (!item) return;                    // 没有选中元素时整块面板都收起来
-  inspectorBody.className = `props props-${item.type}`;
-  if (inspectorBody.dataset.id !== item.id) inspectorBody.scrollTop = 0;   // 换了一个元素，从头看起
-  inspectorBody.dataset.id = item.id;
-  setUserText($('#slipName'), item.type === 'text' ? '文字块' : stickerInfo(item)?.label || '');
-  $('#stripUnlock').hidden = !item.locked;
+  if (!item) {
+    inspectorBody.innerHTML = `
+      <p class="rounded-xl bg-mint-50 p-3 text-xs leading-relaxed text-ink-soft">
+        双击纸面空白处，或点上面的按钮，就能写一段英文日记。<br>
+        选中文字块后，这里可以调整字体、字号、颜色和宽度，并查看拼写提示。
+      </p>`;
+    return;
+  }
   if (item.type === 'text') buildTextInspector(item);
   if (item.type === 'sticker' || item.type === 'stamp') buildStickerInspector(item);
   inspectorBody.classList.toggle('is-locked', !!item.locked);
   if (item.locked) {
     const bar = document.createElement('div');
     bar.className = 'lock-banner';
-    bar.innerHTML = `${ico('lock')}<span>已固定，不能移动、缩放或修改</span>`;
+    bar.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+      <span>已固定，不能移动、缩放或修改</span>`;
     const unlock = document.createElement('button');
     unlock.type = 'button';
     unlock.textContent = '解除';
@@ -1136,28 +1012,46 @@ function renderInspector() {
     bar.appendChild(unlock);
     inspectorBody.prepend(bar);
   }
-  inspectorBody.querySelectorAll('input[type="range"]').forEach(paintRange);
 }
-
-// 滑块左边走过的那一段画成紫色：把当前比例写进 --p，样式在 css/style.css
-function paintRange(el) {
-  el.style.setProperty('--p', `${((el.value - el.min) / (el.max - el.min)) * 100}%`);
-}
-document.addEventListener('input', (e) => { if (e.target.type === 'range') paintRange(e.target); }, true);
 
 function buildTextInspector(item) {
   inspectorBody.innerHTML = `
-    <div id="insFonts" class="p-fonts" role="group" aria-label="字体"></div>
-    <div id="insInks" class="inks" role="group" aria-label="颜色"></div>
-    <div class="p-ss">
-      <label class="p-s">${ico('size')}<span class="p-n">字号</span><input id="insSize" type="range" min="14" max="96" step="1" aria-label="字号"><output id="insSizeOut"></output></label>
-      <label class="p-s">${ico('fit')}<span class="p-n">宽度</span><input id="insWidth" type="range" min="80" max="${PAGE_W}" step="2" aria-label="宽度"><output id="insWidthOut"></output></label>
+    <div class="flex gap-2">
+      <button type="button" id="insEdit" class="flex-1 rounded-full bg-mint-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-mint-700">编辑文字</button>
+      <button type="button" id="insDelete" class="rounded-full px-3 py-1.5 text-sm text-peach-500 hover:bg-peach-100">删除</button>
     </div>
-    <section class="p-spell">
-      <div class="row-between"><span class="p-lab">拼写提示</span>
-        <button type="button" id="insFixAll" class="btn-text" hidden>全部改正</button></div>
-      <ul id="insSpell"></ul>
+
+    <div class="flex flex-col gap-2">
+      <span class="field-label">字体</span>
+      <div id="insFonts" class="flex gap-1 rounded-xl bg-mint-50 p-1" role="group" aria-label="字体"></div>
+    </div>
+
+    <label class="flex flex-col gap-2">
+      <span class="field-label">字号 <output id="insSizeOut"></output></span>
+      <input id="insSize" type="range" min="14" max="96" step="1">
+    </label>
+
+    <div class="flex flex-col gap-2">
+      <span class="field-label">颜色</span>
+      <div id="insInks" class="flex flex-wrap items-center gap-2"></div>
+    </div>
+
+    <label class="flex flex-col gap-2">
+      <span class="field-label">宽度 <output id="insWidthOut"></output></span>
+      <input id="insWidth" type="range" min="80" max="${PAGE_W}" step="2">
+    </label>
+
+    <section class="flex flex-col gap-2 rounded-xl border border-mint-100 p-3">
+      <div class="field-label items-center">
+        <span>拼写提示</span>
+        <button type="button" id="insFixAll" class="text-xs font-medium text-mint-700 hover:underline" hidden>全部改正</button>
+      </div>
+      <ul id="insSpell" class="flex flex-col gap-1.5 text-sm"></ul>
     </section>`;
+
+  // 按钮
+  $('#insEdit').addEventListener('click', () => startEdit(item.id));
+  $('#insDelete').addEventListener('click', () => elementAction('del', item.id));
 
   // 修改样式：改数据 → 保存 → 重画纸面（属性面板不重建，滑块不会丢焦点）
   const update = (patch) => {
@@ -1174,9 +1068,9 @@ function buildTextInspector(item) {
   for (const [key, f] of Object.entries(FONTS)) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.innerHTML = '<span>Little</span>';
-    b.firstChild.style.fontFamily = f.css;
-    b.append(f.label);
+    b.className = 'seg-btn';
+    b.textContent = f.label;
+    b.style.fontFamily = f.css;
     b.setAttribute('aria-pressed', String(item.font === key));
     b.addEventListener('click', () => {
       update({ font: key });
@@ -1214,7 +1108,7 @@ function buildTextInspector(item) {
   custom.value = item.color;
   custom.title = '自定义颜色';
   custom.setAttribute('aria-label', '自定义颜色');
-  custom.className = 'ink-any';
+  custom.className = 'h-7 w-9 cursor-pointer rounded border border-mint-100 bg-transparent p-0.5';
   custom.addEventListener('input', () => { update({ color: custom.value }); markInk(); });
   inkBox.appendChild(custom);
   markInk();
@@ -1235,6 +1129,7 @@ function buildTextInspector(item) {
     const ed = $('#textEditor');
     if (ed && editingId === item.id) applyTextStyle(ed, item);
     commit(current(), { group: `rot:${item.id}` });
+    positionToolbar();
   }));
 
   // 拼写提示
@@ -1252,7 +1147,6 @@ function buildTextInspector(item) {
   });
   renderSpell(item);
   appendArrangeControls(item);   // 第 4 步：图层顺序、复制
-  inspectorBody.querySelector('.arrange-box').append(inspectorBody.querySelector('.p-spell'));   // 拼写提示放在图层按钮下面，不另占一行
 }
 
 // 拖动宽度拖柄时，同步右侧滑块
@@ -1261,7 +1155,6 @@ function syncWidthSlider(item) {
   if (!width || selectedId !== item.id) return;
   width.value = item.w;
   $('#insWidthOut').textContent = `${item.w}px`;
-  paintRange(width);
 }
 
 /* ---------- 23. 基础拼写提示 ----------
@@ -1401,31 +1294,32 @@ function renderSpell(item) {
 
   if (!fixes.length) {
     const li = document.createElement('li');
-    li.className = 'note';
+    li.className = 'text-xs text-ink-soft';
     li.textContent = item.text.trim() ? '没有发现常见拼写问题。' : '写点英文后，这里会给出拼写建议。';
     ul.appendChild(li);
     return;
   }
   for (const fix of fixes) {
     const li = document.createElement('li');
-    li.className = 'fix';
+    li.className = 'flex items-center gap-2 rounded-lg bg-mint-50 px-2 py-1.5';
 
     const tag = document.createElement('span');
-    tag.className = 'fix-k';
+    tag.className = 'shrink-0 rounded bg-peach-100 px-1.5 text-[11px] text-peach-500';
     tag.textContent = fix.kind;
 
     const body = document.createElement('span');
-    body.className = 'fix-t';
+    body.className = 'min-w-0 flex-1 truncate';
     const from = document.createElement('s');
+    from.className = 'text-ink-soft';
     from.textContent = fix.from;
     const to = document.createElement('b');
+    to.className = 'font-medium';
     to.textContent = fix.to;
     body.append(from, ' → ', to);
-    body.title = body.textContent;
 
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'btn-text';
+    btn.className = 'shrink-0 text-xs font-medium text-mint-700 hover:underline';
     btn.textContent = '改正';
     btn.addEventListener('click', () => {
       item.text = fix.apply(item.text);
@@ -1560,6 +1454,7 @@ function applyStickerStyle(node, item) {
     img.style.transform = item.flip ? 'scaleX(-1)' : '';   // 水平翻转只翻图片，拖柄不跟着翻
     img.style.opacity = item.opacity ?? 1;                 // 透明度也只作用在图片上
   }
+  if (item.id === selectedId) positionToolbar();
 }
 
 /* ---------- 26. 侧边栏素材库 ----------
@@ -1611,6 +1506,11 @@ for (const s of [...(window.INS_STYLES?.stickers || []), ...(window.INS_MIX?.sti
   STICKERS[s.kind] = { kind: s.kind, cat: s.cat, label: s.label, en: s.en, svg: rasterSvg(s.src, 400, 400), set: s.set };
 }
 const INS_STYLE_NAMES = { korean: '韩系蜡笔', vintage: '复古拼贴', watercolor: '莫兰迪水彩', line: '黑白线稿', pixel: '像素', showa: '日系昭和', antique: '欧式古董', ink: '水墨写意' };
+// 每种风格的代表色（风格按钮上的小圆点）
+const STYLE_DOTS = {
+  ins: '#dcc6a4', korean: '#f4a6c0', vintage: '#b5553a', watercolor: '#9fb5a8', line: '#2f2b27', pixel: '#c8372d', showa: '#e0533b', antique: '#a88a5a', ink: '#4a4a48',
+  all: 'conic-gradient(#dcc6a4 0 12%, #f4a6c0 0 24%, #b5553a 0 36%, #9fb5a8 0 48%, #2f2b27 0 60%, #c8372d 0 70%, #e0533b 0 80%, #a88a5a 0 90%, #4a4a48 0)',
+};
 const aiIcon = (type, key) => (STICKERS[`ai-icon-${type}-${key}`] ? `ai-icon-${type}-${key}` : null);
 
 // 素材风格：默认只看 ins 奶油风，也可以切到扁平、线条或全部
@@ -1626,14 +1526,13 @@ const STICKER_SETS = INS
 let stickerSet = INS ? 'ins' : 'all';
 
 const STICKER_CATS = {
-  any: '全部',
   upload: '我的上传',
   mine: '常用', food: '美食', daily: '日常', travel: '出行', nature: '自然', mood: '表情', deco: '装饰',
   ...(INS ? { phrase: '短句' } : {}),
   ...(window.INS_MIX ? { tape: '胶带', frame: '边框', date: '日期' } : {}),
   ...(window.XMAS_PIXEL ? { xmas: '节日' } : {}),
 };
-let stickerCat = 'any';
+let stickerCat = 'mine';
 let stickerQuery = '';
 
 // SVG 文本 → 可以给 <img> 用的 data URL（做了缓存，同一张贴纸只转换一次）
@@ -1648,26 +1547,15 @@ function svgDataUrl(svg) {
   return url;
 }
 
-// 风格表上每种风格的代表小图（“全部”放四张）和张数
-const STYLE_PICS = { ins: 'ins-latte', korean: 'ins-korean-bunny', vintage: 'ins-vintage-film-camera', watercolor: 'ins-watercolor-tulips', line: 'ins-line-cat', pixel: 'xmas-santa', showa: 'showa-daruma', antique: 'antique-pocket-watch', ink: 'ink-koi' };
-const stylePic = (set) => {
-  const pick = (k) => STICKERS[STYLE_PICS[k]] || Object.values(STICKERS).find((s) => s.set === k && !s.hidden);
-  const list = (set === 'all' ? ['vintage', 'korean', 'showa', 'ink'] : [set]).map(pick).filter(Boolean);
-  return `<span class="sty-pic${list.length > 1 ? ' multi' : ''}">${list.map((s) => `<img src="${svgDataUrl(s.svg)}" alt="">`).join('')}</span>`;
-};
-let gridWatcher = null;   // 盯着哪些贴纸滚到了附近
-const styleCount = (set) => Object.values(STICKERS).filter((s) => !s.hidden && (set === 'all' || s.set === set)).length;
-
 function renderStickerLibrary() {
   // 当前风格里每个分类有几张：空的分类不显示；当前分类是空的就自动跳到第一个有贴纸的分类
   const inSet = (st) => !st.hidden && (stickerSet === 'all' || st.set === 'mine' || st.set === stickerSet);
   const catCount = {};
-  for (const st of Object.values(STICKERS)) if (inSet(st)) { catCount[st.cat] = (catCount[st.cat] || 0) + 1; catCount.any = (catCount.any || 0) + 1; }
+  for (const st of Object.values(STICKERS)) if (inSet(st)) catCount[st.cat] = (catCount[st.cat] || 0) + 1;
   if (!catCount[stickerCat]) stickerCat = Object.keys(STICKER_CATS).find((k) => catCount[k]) || stickerCat;
 
   // 分类标签
   const tabs = $('#stickerTabs');
-  const tabsX = tabs.scrollLeft;
   tabs.innerHTML = '';
   for (const [key, label] of Object.entries(STICKER_CATS)) {
     if (!catCount[key]) continue;
@@ -1696,7 +1584,7 @@ function renderStickerLibrary() {
     return text.includes(q) || kind.includes(q);
   };
   const shown = Object.entries(STICKERS).filter(([, s]) => !s.hidden);
-  let list = shown.filter((e) => setOk(e[1]) && (q ? matches(e) : stickerCat === 'any' || e[1].cat === stickerCat));
+  let list = shown.filter((e) => setOk(e[1]) && (q ? matches(e) : e[1].cat === stickerCat));
   const fromOtherSets = q && !list.length;
   if (fromOtherSets) list = shown.filter(matches);
   const rank = (x) => ({ ins: 0, korean: 1, vintage: 2, watercolor: 3, line: 4, ai: 5 }[x.set] ?? 6);
@@ -1704,47 +1592,34 @@ function renderStickerLibrary() {
 
   // 风格切换按钮
   const setBox = $('#stickerSets');
-  const setsX = setBox.scrollLeft;
   setBox.innerHTML = '';
+  setBox.hidden = Object.keys(STICKER_SETS).length < 2;
+  setBox.classList.add('flex-wrap');                 // 风格多时自动换行，不挤出侧边栏
 
   for (const [key, label] of Object.entries(STICKER_SETS)) {
     const b = document.createElement('button');
     b.type = 'button';
-    // 像书后的索引：小图、名字、点线、张数。张数用 CSS 显示（data-n），按钮文字仍然只有风格名
-    b.className = 'sty';
-    b.innerHTML = stylePic(key);
-    b.append(Object.assign(document.createElement('span'), { className: 'sty-n', textContent: label }));
-    b.dataset.n = styleCount(key);
-    b.setAttribute('aria-label', `${label}，${styleCount(key)} 张`);
+    // 风格按钮：前面带一个代表色小圆点，和下面的分类标签区分开
+    b.className = 'style-pill';
+    const dot = document.createElement('span');
+    dot.className = 'style-dot';
+    dot.style.background = STYLE_DOTS[key] || '#c9c2b8';
+    b.append(dot, label);
     b.setAttribute('aria-pressed', String(stickerSet === key));
+    b.setAttribute('aria-selected', String(stickerSet === key));
     b.addEventListener('click', () => { stickerSet = key; renderStickerLibrary(); });
     setBox.appendChild(b);
   }
-  // 手机上风格和分类各是一行，可以左右滑：重画后回到原来的位置，选中的那个要看得见
-  for (const [row, x] of [[setBox, setsX], [tabs, tabsX]]) {
-    row.scrollLeft = x;
-    const on = row.querySelector('[aria-pressed="true"], [aria-selected="true"]');
-    if (!on || row.scrollWidth <= row.clientWidth) continue;
-    const a = on.getBoundingClientRect(), r = row.getBoundingClientRect();
-    if (a.left < r.left || a.right > r.right) row.scrollLeft += a.left + a.width / 2 - (r.left + r.width / 2);
-  }
-  // 收起风格表时，这一行写着当前风格
-  $('#styleNow').innerHTML = `${stylePic(stickerSet)}<b>${STICKER_SETS[stickerSet]}</b><i>${styleCount(stickerSet)}</i>`;
 
   const grid = $('#stickerGrid');
   grid.innerHTML = '';
   grid.scrollTop = 0;
   if (fromOtherSets && list.length) {
     const note = document.createElement('p');
-    note.className = 'lib-note';
+    note.className = 'col-span-4 text-center text-xs text-ink-soft';
     note.textContent = '当前风格没有，以下来自其他风格';
     grid.appendChild(note);
   }
-  // 张数多的时候（“全部”有五百多张），图案滚到附近才画出来，手机上换风格不卡
-  gridWatcher?.disconnect();
-  gridWatcher = list.length > 120 ? new IntersectionObserver((entries) => {
-    for (const e of entries) if (e.isIntersecting) { gridWatcher.unobserve(e.target); e.target.src = svgDataUrl(STICKERS[e.target.dataset.kind]?.svg || ''); }
-  }, { root: grid, rootMargin: '500px 0px' }) : null;
   for (const [kind, s] of list) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -1753,11 +1628,12 @@ function renderStickerLibrary() {
     btn.title = `${s.label}：点击添加，或拖到纸上`;
     btn.setAttribute('aria-label', `添加贴纸：${s.label}`);
     const img = new Image();
-    if (gridWatcher) { img.dataset.kind = kind; gridWatcher.observe(img); } else img.src = svgDataUrl(s.svg);
+    img.src = svgDataUrl(s.svg);
     img.alt = '';
     img.draggable = false;
+    img.loading = 'lazy';
     const name = document.createElement('span');
-    setUserText(name, s.label);
+    name.textContent = s.label;
     btn.append(img, name);
     btn.addEventListener('click', () => addSticker(kind));
     btn.addEventListener('dragstart', (e) => {
@@ -1784,7 +1660,7 @@ function renderStickerLibrary() {
   }
   if (!list.length) {
     const p = document.createElement('p');
-    p.className = 'lib-note';
+    p.className = 'col-span-4 py-4 text-center text-xs text-ink-soft';
     p.textContent = `没有找到“${stickerQuery.trim()}”，换个词试试，比如 咖啡、bus、heart`;
     grid.appendChild(p);
   }
@@ -1823,20 +1699,8 @@ function addSticker(kind, cx, cy) {
   if (editingId) finishEdit();
   const j = current();
   const size = STICKER_DEFAULT;
-  // 点击添加时整张都要落在纸里（书签这类窄纸，随机错开的距离会超出纸边）；四周留 12px，转一点角度也不出界
-  const inside = (c, len) => clamp(c, size / 2 + 12, Math.max(size / 2 + 12, len - size / 2 - 12));
-  let centerX = cx ?? inside(PAGE_W / 2 + (Math.random() - 0.5) * 260, PAGE_W);
-  let centerY = cy ?? inside(PAGE_H * 0.58 + (Math.random() - 0.5) * 220, PAGE_H);
-  // 手机上会接着贴好几张：和已有的贴纸重叠就换个地方再试，实在没空位就用离得最远的那个
-  const others = j.elements.filter((e) => e.type !== 'text').map((e) => [e.x + e.size / 2, e.y + e.size / 2]);
-  if (cx == null && isNarrow() && others.length) {
-    const gap = (x, y) => Math.min(...others.map(([a, b]) => Math.hypot(a - x, b - y)));
-    const spot = (len, from) => { const lo = Math.max(size / 2 + 40, len * from), hi = len - size / 2 - 40; return hi > lo ? lo + Math.random() * (hi - lo) : len / 2; };
-    for (let i = 0; i < 60 && gap(centerX, centerY) < size * 1.35; i++) {
-      const x = spot(PAGE_W, 0), y = spot(PAGE_H, 0.25);
-      if (gap(x, y) > gap(centerX, centerY)) { centerX = x; centerY = y; }
-    }
-  }
+  const centerX = cx ?? PAGE_W / 2 + (Math.random() - 0.5) * 260;
+  const centerY = cy ?? PAGE_H * 0.58 + (Math.random() - 0.5) * 220;
   const item = {
     id: uid(),
     type: 'sticker',
@@ -1851,27 +1715,40 @@ function addSticker(kind, cx, cy) {
   selectedId = item.id;
   renderElements();
   renderInspector();
-  // 手机上半屏面板不收起：上半屏一直看得见纸，可以接着贴下一张
-  toast(`已添加「${STICKERS[kind].label}」${isNarrow() ? '，可以继续添加' : '：拖动移动，拖四个角缩放，拖顶部圆点旋转'}`);
+  setSidebar(false);                       // 手机上收起侧边栏，马上能看到贴纸
+  toast(`已添加「${STICKERS[kind].label}」：拖动移动，拖四个角缩放，拖顶部圆点旋转`);
 }
 
 /* ---------- 28. 贴纸的属性面板：大小、角度、删除 ---------- */
-let stampOptsOpen = false;   // 印章的样式选项是不是展开着
 function buildStickerInspector(item) {
   inspectorBody.innerHTML = `
-    <header class="p-h"><span id="insStickerPreview" class="p-pic"></span>
-      <div class="p-t"><b id="insStickerName" class="user-text"></b><span id="insStickerSub"></span></div></header>
-    <div class="p-ss">
-      <label class="p-s">${ico('size')}<span class="p-n">大小</span><input id="insStickerSize" type="range" min="${STICKER_MIN}" max="${STICKER_MAX}" step="2" aria-label="大小"><output id="insStickerSizeOut"></output></label>
-      <label class="p-s">${ico('opacity')}<span class="p-n">透明度</span><input id="insOpacity" type="range" min="10" max="100" step="1" aria-label="透明度"><output id="insOpacityOut"></output></label>
-      <div id="insRotSlot"></div>
+    <div class="flex items-center gap-3">
+      <div id="insStickerPreview" class="h-20 w-20 shrink-0 rounded-2xl bg-paper p-1.5"></div>
+      <div class="min-w-0 flex-1">
+        <p id="insStickerName" class="truncate text-sm font-medium"></p>
+        <p class="text-xs text-ink-soft">拖动移动 · 拖四个角缩放 · 拖顶部圆点旋转</p>
+      </div>
+    </div>
+
+    <label class="flex flex-col gap-2">
+      <span class="field-label">大小 <output id="insStickerSizeOut"></output></span>
+      <input id="insStickerSize" type="range" min="${STICKER_MIN}" max="${STICKER_MAX}" step="2">
+    </label>
+
+    <label class="flex flex-col gap-2">
+      <span class="field-label">透明度 <output id="insOpacityOut"></output></span>
+      <input id="insOpacity" type="range" min="10" max="100" step="1" aria-label="透明度">
+    </label>
+
+    <div id="insRotSlot"></div>
+
+    <div class="flex gap-2">
+      <button type="button" id="insDelete" class="flex-1 rounded-full px-3 py-1.5 text-sm text-peach-500 hover:bg-peach-100">删除</button>
     </div>`;
 
   const s = stickerInfo(item);
-  $('#insStickerPreview').innerHTML = `<img src="${svgDataUrl(s.svg)}" alt="">`;
-  setUserText($('#insStickerName'), s.label);
-  $('#insStickerSub').textContent = item.type === 'stamp' ? '日期天气印章'
-    : s.user ? '我的上传' : STICKER_SETS[s.set] && s.set !== 'all' ? `${STICKER_SETS[s.set]}风格` : '旧版贴纸';
+  $('#insStickerPreview').innerHTML = `<img src="${svgDataUrl(s.svg)}" alt="" class="h-full w-full">`;
+  $('#insStickerName').textContent = s.label;
 
   const update = (patch) => {
     Object.assign(item, patch);
@@ -1889,23 +1766,20 @@ function buildStickerInspector(item) {
 
   // 透明度：10%–100%，拖动时纸上实时变化；连续拖算一步撤销
   const op = $('#insOpacity');
-  const showOp = () => { const v = Math.round((item.opacity ?? 1) * 100); op.value = v; $('#insOpacityOut').textContent = `${v}%`; paintRange(op); };
+  const showOp = () => { const v = Math.round((item.opacity ?? 1) * 100); op.value = v; $('#insOpacityOut').textContent = `${v}%`; };
   showOp();
   op.addEventListener('input', () => { update({ opacity: +op.value / 100 }); showOp(); });
   if (item.locked) op.disabled = true;
 
-  $('#insRotSlot').replaceWith(buildRotateControl(item, update));
+  $('#insRotSlot').replaceWith(buildRotateControl(item, (patch) => { update(patch); positionToolbar(); }));
+  $('#insDelete').addEventListener('click', () => elementAction('del', item.id));
   // 选中的是印章：可以直接改样式、底色、线稿、做旧、颜色、天气
   if (item.type === 'stamp') {
-    // 样式、天气、颜色收在一行里，点开才展开，平时不占贴纸的地方；这次打开后一直记着
-    const box = document.createElement('details');
-    box.className = 'p-stamp';
-    box.open = stampOptsOpen;
-    box.innerHTML = `<summary>换天气、样式、底色、做旧、颜色${ico('chev')}</summary>`;
-    box.addEventListener('toggle', () => { stampOptsOpen = box.open; });
+    const box = document.createElement('div');
+    box.className = 'flex flex-col gap-2 rounded-xl border border-mint-100 p-3';
     inspectorBody.appendChild(box);
     const weatherRow = document.createElement('div');
-    weatherRow.className = 'wx';
+    weatherRow.className = 'grid grid-cols-4 gap-1';
     const refreshStamp = () => {
       const node = elNodes.get(item.id);
       const url = svgDataUrl(stampSvg(item));
@@ -1933,7 +1807,7 @@ function buildStickerInspector(item) {
       }
     };
     const controls = document.createElement('div');
-    controls.className = 'stack';
+    controls.className = 'flex flex-col gap-2';
     const rerenderControls = buildStampControls(controls, () => item, (patch) => {
       if (item.locked) { toast('这个印章已固定，先解除才能修改'); return; }
       Object.assign(item, patch);
@@ -1941,7 +1815,7 @@ function buildStickerInspector(item) {
       refreshStamp();
     });
     drawWeather();
-    box.append(weatherRow, controls);
+    box.append(Object.assign(document.createElement('span'), { className: 'text-xs text-ink-soft', textContent: '天气' }), weatherRow, controls);
   }
 
   // 固定了的贴纸：大小、角度都不能改
@@ -1956,7 +1830,6 @@ function syncRotSlider(item) {
   const rot = $('#insRot');
   if (!rot || selectedId !== item.id) return;
   rot.value = item.rot || 0;
-  paintRange(rot);
   const num = $('#insRotNum');
   if (num) num.value = item.rot || 0;
 }
@@ -1967,20 +1840,7 @@ function syncStickerSlider(item) {
   if (!size || selectedId !== item.id) return;
   size.value = item.size;
   $('#insStickerSizeOut').textContent = `${item.size}px`;
-  paintRange(size);
 }
-
-// 风格表收起 / 展开，记住上次的选择；窗口很矮又没选过时先收起，把地方留给贴纸
-const STYLES_KEY = 'littledays.stylesCollapsed';
-function setStylesCollapsed(collapsed, save = true) {
-  document.body.classList.toggle('styles-collapsed', collapsed);
-  $('#styleToggle').setAttribute('aria-expanded', String(!collapsed));
-  $('#styleToggle').title = collapsed ? '展开风格表，换一种风格' : '收起风格表，多看几张贴纸';
-  $('#styleToggleText').textContent = collapsed ? '展开风格' : '收起风格';
-  if (save) try { localStorage.setItem(STYLES_KEY, collapsed ? '1' : '0'); } catch (e) { /* 存不了也没关系 */ }
-}
-$('#styleToggle').addEventListener('click', () => setStylesCollapsed(!document.body.classList.contains('styles-collapsed')));
-setStylesCollapsed((() => { try { const v = localStorage.getItem(STYLES_KEY); return v ? v === '1' : window.innerHeight < 780; } catch (e) { return false; } })(), false);
 
 renderStickerLibrary();
 
@@ -2154,21 +2014,20 @@ function appendArrangeControls(item) {   // 外框带 arrange-box：固定后这
   const isBottom = i === 0;
 
   const box = document.createElement('div');
-  box.className = 'arrange-box';
-  const btn = (attr, icon, text, title = '', cls = '') => `<button type="button" class="p-b ${cls}" ${attr} title="${title}">${ico(icon)}<span>${text}</span></button>`;
+  box.className = 'arrange-box flex flex-col gap-2';
   box.innerHTML = `
-    <div class="p-main">
-      ${item.type === 'text' ? btn('id="insEdit"', 'edit', '改字', '也可以双击文字') : ''}
-      ${btn('data-dup', 'copy', '复制', '复制一份（Ctrl/⌘+D）')}
-      ${item.type === 'text' ? '' : btn(`data-flip aria-pressed="${!!item.flip}"`, 'flip', '翻转', '水平翻转', item.flip ? 'on' : '')}
-      ${btn(`data-lock aria-pressed="${!!item.locked}"`, 'lock', item.locked ? '解除' : '固定', item.locked ? '解除固定（Ctrl/⌘+L）' : '固定位置，防止误拖（Ctrl/⌘+L）', item.locked ? 'on' : '')}
-      ${btn('id="insDelete"', 'trash', '删除', item.locked ? '已固定，先解除才能删除' : '删除（Delete）', 'danger')}
+    <span class="field-label">图层 <output>${isTop ? '最上层' : isBottom ? '最下层' : `第 ${i + 1} 层`} · 共 ${arr.length} 层</output></span>
+    <div class="flex gap-1">
+      <button type="button" class="tool-btn" data-where="bottom" title="放到最下面">置底</button>
+      <button type="button" class="tool-btn" data-where="down" title="往下一层">下移</button>
+      <button type="button" class="tool-btn" data-where="up" title="往上一层">上移</button>
+      <button type="button" class="tool-btn" data-where="top" title="放到最上面">置顶</button>
     </div>
-    <div class="p-lay" role="group" aria-label="图层"><span class="p-lab">图层 ${i + 1}/${arr.length}</span>
-      ${btn('data-where="bottom"', 'bottom', '置底', '放到最下面（Ctrl/⌘+Shift+[）')}${btn('data-where="down"', 'down', '下移', '往下一层（Ctrl/⌘+[）')}${btn('data-where="up"', 'up', '上移', '往上一层（Ctrl/⌘+]）')}${btn('data-where="top"', 'top', '置顶', '放到最上面（Ctrl/⌘+Shift+]）')}
+    <div class="flex gap-1">
+      <button type="button" class="tool-btn" data-dup>复制 +1</button>
+      ${item.type === 'text' ? '' : '<button type="button" class="tool-btn" data-flip>水平翻转</button>'}
+      <button type="button" class="tool-btn" data-lock>${item.locked ? '解除固定' : '固定位置'}</button>
     </div>`;
-  box.querySelector('#insEdit')?.addEventListener('click', () => startEdit(item.id));
-  box.querySelector('#insDelete').addEventListener('click', () => elementAction('del', item.id));
   box.querySelectorAll('[data-where]').forEach((b) => {
     const w = b.dataset.where;
     const atTop = (w === 'top' || w === 'up') && isTop;
@@ -2268,7 +2127,7 @@ async function renderPageToCanvas(R) {
   const j = current();
 
   // 等字体加载好，否则导出的可能是备用字体
-  const fontLoads = [];
+  const fontLoads = [document.fonts.load('700 48px Caveat', j.title || 'A'), document.fonts.load('14px "DM Sans"')];
   for (const it of j.elements) {
     if (it.type === 'text') {
       const f = FONTS[it.font] || FONTS.hand;
@@ -2763,13 +2622,12 @@ function buildStampControls(box, getState, onChange) {
   const render = () => {
     const st = getState();
     box.innerHTML = '';
-    const label = (text) => Object.assign(document.createElement('span'), { className: 'p-lab', textContent: text });
+    const label = (text) => Object.assign(document.createElement('span'), { className: 'text-xs text-ink-soft', textContent: text });
 
     // 样式：每种都用当前的天气、颜色画一个缩略图
+    box.append(label('样式'));
     const grid = document.createElement('div');
-    grid.className = 'stamp-styles';
-    grid.setAttribute('role', 'group');
-    grid.setAttribute('aria-label', '印章样式');
+    grid.className = 'grid grid-cols-3 gap-1.5';
     for (const [key, name] of Object.entries(STAMP_STYLES)) {
       const b = document.createElement('button');
       b.type = 'button';
@@ -2786,7 +2644,7 @@ function buildStampControls(box, getState, onChange) {
 
     // 开关：底色 / 线稿图标 / 做旧
     const row = document.createElement('div');
-    row.className = 'chips';
+    row.className = 'flex flex-wrap gap-1.5';
     const chip = (text, on, title, patch) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -2806,9 +2664,9 @@ function buildStampControls(box, getState, onChange) {
     chip('做旧', !!st.aged, '加一点斑驳的印泥质感', { aged: !st.aged });
     box.appendChild(row);
 
-    // 颜色：和上面的开关排在同一行
+    // 颜色
     const colors = document.createElement('div');
-    colors.className = 'inks';
+    colors.className = 'flex flex-wrap items-center gap-1.5';
     colors.append(label('颜色'));
     for (const [key, [hex, name]] of Object.entries(STAMP_COLORS)) {
       const s = document.createElement('button');
@@ -2821,7 +2679,7 @@ function buildStampControls(box, getState, onChange) {
       s.addEventListener('click', () => { onChange({ color: key }); render(); });
       colors.appendChild(s);
     }
-    row.appendChild(colors);
+    box.appendChild(colors);
   };
   render();
   return render;
@@ -2895,7 +2753,7 @@ function addStamp() {
   renderElements();
   renderInspector();
   setSidebar(false);
-  toast('盖好了：可以拖动、缩放、旋转，在属性里还能换样式');
+  toast('盖好了：可以拖动、缩放、旋转，右侧还能改样式');
 }
 $('#stampBtn').addEventListener('click', addStamp);
 
@@ -2976,15 +2834,7 @@ const bgGradient = (stops) => (ctx) => {
   ctx.fillRect(0, 0, PAGE_W, PAGE_H);
 };
 
-let sheetLoading = null;
-const SHEET_TILE = 800;   // 棉浆纸纹理一块多大（纸面像素），和原图一样大，导出时才清楚
 const BG_PRESETS = {
-  // 新手账默认的纸：只有淡淡的纸纹。折痕、装订阴影是界面画的，不在这里，所以不会进导出的图片
-  sheet:   { label: '棉浆纸',   bg: '#e6e2d4', load: () => (sheetLoading ||= loadImage(window.SHEET_PAPER).catch(() => null)), draw: (ctx) => {
-    const img = aiBgImgs.get('sheet:ready');
-    if (!img) return;                                // 还没加载好时先只画底色
-    for (let y = 0; y < PAGE_H; y += SHEET_TILE) for (let x = 0; x < PAGE_W; x += SHEET_TILE) ctx.drawImage(img, x, y, SHEET_TILE, SHEET_TILE);
-  } },
   lined:   { label: '横线本',   bg: '#fbf8f3', draw: bgLines('rgba(111, 165, 123, .22)') },
   dots:    { label: '点阵',     bg: '#fbf8f3', draw: bgDots('rgba(111, 100, 90, .30)') },
   grid:    { label: '方格',     bg: '#fbfaf6', draw: bgGrid('rgba(111, 165, 123, .20)') },
@@ -3145,11 +2995,10 @@ const BG_GROUPS = {
   ...(window.AI_BACKGROUNDS?.length ? { ai: 'AI 插画' } : {}),
   soft: '柔色', pattern: '图案',
 };
-const PAPER_KEYS = ['sheet', 'lined', 'dots', 'grid', 'plain', 'letter', 'notebook', 'graph', 'sticky'];
+const PAPER_KEYS = ['lined', 'dots', 'grid', 'plain', 'letter', 'notebook', 'graph', 'sticky'];
 for (const [k, p] of Object.entries(BG_PRESETS)) p.group ||= PAPER_KEYS.includes(k) ? 'paper' : 'soft';
 let bgGroup = null;   // null = 跟着当前背景所在的组
 
-// 没有写 background 的都是以前的手账：保持横线本。新手账的默认纸在 createJournal() 里写明
 const DEFAULT_BG = { type: 'preset', preset: 'lined' };
 const currentBg = (j = current()) => j.background || DEFAULT_BG;
 
@@ -3323,7 +3172,6 @@ function renderBgPanel() {
   if (bg.type === 'image') {
     $('#bgFade').value = bg.fade ?? 0;
     $('#bgFadeOut').textContent = `${bg.fade ?? 0}%`;
-    paintRange($('#bgFade'));
   }
   renderBgUploads();
 }
@@ -3341,11 +3189,11 @@ async function renderBgUploads() {
   $('#bgUploadsWrap').hidden = recs.length === 0;
   for (const rec of recs) {
     const wrap = document.createElement('div');
-    wrap.className = 'bg-upload';
+    wrap.className = 'bg-upload relative';
 
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'bg-thumb';
+    b.className = 'bg-thumb w-full';
     b.title = rec.name || '我的图片';
     b.setAttribute('aria-pressed', String(bg.type === 'image' && bg.id === rec.id));
     const img = new Image();
@@ -3353,7 +3201,7 @@ async function renderBgUploads() {
     img.style.aspectRatio = `${PAGE_W} / ${PAGE_H}`;
     img.alt = '';
     const name = document.createElement('span');
-    setUserText(name, (rec.name || '图片').replace(/\.[^.]+$/, ''));
+    name.textContent = (rec.name || '图片').replace(/\.[^.]+$/, '');
     b.append(img, name);
     b.addEventListener('click', () =>
       setBackground({ type: 'image', id: rec.id, fade: bg.type === 'image' ? (bg.fade ?? 15) : 15 }));
@@ -3451,24 +3299,12 @@ function applyPageSize(j = current()) {
   const land = !!j.page?.landscape;
   PAGE_W = land ? s.h : s.w;
   PAGE_H = land ? s.w : s.h;
-  // 右页跟着纸张的比例变宽变窄；横着的纸用另一种排法：左页收窄，属性放到纸的下面
-  document.documentElement.style.setProperty('--ar', String(PAGE_W / PAGE_H));   // 要写在 :root 上，书的尺寸在那里用它算
-  document.body.classList.toggle('land', PAGE_W > PAGE_H);
-  homeSlip();
   sizeSelect.value = j.page.size;
   $('#orientPortrait').setAttribute('aria-pressed', String(!land));
   $('#orientLandscape').setAttribute('aria-pressed', String(land));
   $('#pageSizeLabel').textContent = `${s.label}${land ? ' 横版' : ''} · ${s.note} · ${PAGE_W} × ${PAGE_H}`;
   fitPage();
 }
-
-// 属性面板的位置：竖版在左页下方，横版在右页纸的下面，手机上贴着底栏
-function homeSlip() {
-  const slip = $('#inspector');
-  const home = isNarrow() ? $('.book') : document.body.classList.contains('land') ? $('.right') : $('#sidebar');
-  if (slip.parentNode !== home) home.appendChild(slip);
-}
-PHONE_MQ.addEventListener('change', () => { homeSlip(); syncSlip(); fitPage(); });
 
 function setPageSize(patch) {
   const j = current();
@@ -3493,8 +3329,96 @@ sizeSelect.addEventListener('change', () => setPageSize({ size: sizeSelect.value
 $('#orientPortrait').addEventListener('click', () => current().page.landscape && setPageSize({ landscape: false }));
 $('#orientLandscape').addEventListener('click', () => !current().page.landscape && setPageSize({ landscape: true }));
 
-/* ---------- 48. 元素操作 ----------
-   属性面板、收成一条时的按钮、快捷键都走这里 */
+/* ---------- 48. 浮动工具条 ----------
+   选中元素后在它上方出现：复制 +1、水平翻转、上移/下移/置顶/置底、固定、删除。
+   工具条放在纸面里，用 --inv 抵消缩放，所以放大缩小画布时它在屏幕上大小不变。 */
+// 注意不能叫 toolbar：window.toolbar 是浏览器自带的属性，会混淆
+const elToolbar = $('#elToolbar');
+const svgIcon = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const TB_ICONS = {
+  dup:    svgIcon('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>'),
+  flip:   svgIcon('<path d="M12 3v18"/><path d="M9 7 4 17h5z"/><path d="M15 7l5 10h-5z"/>'),
+  up:     svgIcon('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  down:   svgIcon('<path d="M12 5v14M6 13l6 6 6-6"/>'),
+  top:    svgIcon('<path d="M5 4h14M12 20V9M7 13l5-5 5 5"/>'),
+  bottom: svgIcon('<path d="M5 20h14M12 4v11M7 11l5 5 5-5"/>'),
+  lock:   svgIcon('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
+  unlock: svgIcon('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>'),
+  del:    svgIcon('<path d="M5 7h14M10 11v6M14 11v6M7 7l1 13h8l1-13M9 7V4h6v3"/>'),
+};
+
+function renderToolbar() {
+  const item = selectedId ? findEl(selectedId) : null;
+  if (!item || editingId) { elToolbar.hidden = true; return; }
+  const arr = current().elements;
+  const i = arr.indexOf(item);
+  const isTop = i === arr.length - 1, isBottom = i === 0;
+  const locked = !!item.locked;
+  const buttons = [
+    ['dup', '复制一份（Ctrl/⌘+D）', `${TB_ICONS.dup}<span>+1</span>`],
+    item.type === 'text' ? null : ['flip', '水平翻转', TB_ICONS.flip, locked, !!item.flip],
+    'sep',
+    ['up', isTop ? '已经在最上层了' : '上移一层（Ctrl/⌘+]）', TB_ICONS.up, isTop],
+    ['down', isBottom ? '已经在最下层了' : '下移一层（Ctrl/⌘+[）', TB_ICONS.down, isBottom],
+    ['top', '置顶（Ctrl/⌘+Shift+]）', TB_ICONS.top, isTop],
+    ['bottom', '置底（Ctrl/⌘+Shift+[）', TB_ICONS.bottom, isBottom],
+    'sep',
+    ['lock', locked ? '已固定，点一下解除（Ctrl/⌘+L）' : '固定位置，防止误拖（Ctrl/⌘+L）', locked ? TB_ICONS.lock : TB_ICONS.unlock, false, locked],
+    ['del', locked ? '已固定，先解除才能删除' : '删除（Delete）', TB_ICONS.del, locked],
+  ];
+  elToolbar.innerHTML = '';
+  for (const b of buttons) {
+    if (!b) continue;
+    if (b === 'sep') { elToolbar.insertAdjacentHTML('beforeend', '<span class="tb-sep" aria-hidden="true"></span>'); continue; }
+    const [act, title, html, disabled, pressed] = b;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tb-btn' + (act === 'del' ? ' danger' : '');
+    btn.dataset.act = act;
+    btn.title = title;
+    btn.setAttribute('aria-label', title);
+    btn.innerHTML = html;
+    btn.disabled = !!disabled;
+    if (act === 'flip' || act === 'lock') btn.setAttribute('aria-pressed', String(!!pressed));
+    elToolbar.appendChild(btn);
+  }
+  elToolbar.hidden = false;
+  positionToolbar();
+}
+
+// 元素在纸面上的外框（贴纸旋转后外框会变大）
+function elBounds(item) {
+  if (item.type === 'text') {
+    const h = elNodes.get(item.id)?.offsetHeight || 40;
+    const t = ((item.rot || 0) * Math.PI) / 180;
+    const halfH = (Math.abs(Math.sin(t)) * item.w + Math.abs(Math.cos(t)) * h) / 2;
+    const cy = item.y + h / 2;
+    return { cx: item.x + item.w / 2, top: cy - halfH, bottom: cy + halfH, extra: 44 };   // extra：旋转拖柄
+  }
+  const t = ((item.rot || 0) * Math.PI) / 180;
+  const half = (item.size / 2) * (Math.abs(Math.cos(t)) + Math.abs(Math.sin(t)));
+  const cy = item.y + item.size / 2;
+  return { cx: item.x + item.size / 2, top: cy - half, bottom: cy + half, extra: 44 };   // extra：给旋转拖柄留位置
+}
+
+function positionToolbar() {
+  if (!elToolbar || elToolbar.hidden) return;
+  const item = selectedId ? findEl(selectedId) : null;
+  if (!item) return;
+  const inv = 1 / scale;
+  const b = elBounds(item);
+  const height = 46 * inv;
+  let top = b.top - (14 + b.extra) * inv;
+  let place = 'above';
+  if (top - height < 0) { top = b.bottom + 14 * inv; place = 'below'; }   // 上面放不下就放到下面
+  const half = (elToolbar.offsetWidth * inv) / 2;
+  const left = clamp(b.cx, half + 4 * inv, Math.max(half + 4 * inv, PAGE_W - half - 4 * inv));
+  elToolbar.style.left = `${left}px`;
+  elToolbar.style.top = `${top}px`;
+  elToolbar.dataset.place = place;
+}
+
+// 工具条按钮、属性面板按钮、快捷键都走这里
 function elementAction(act, id) {
   const item = findEl(id);
   if (!item) return;
@@ -3513,7 +3437,7 @@ function elementAction(act, id) {
     commit();
     const node = elNodes.get(id);
     if (node) applyStickerStyle(node, item);
-    renderInspector();                   // “翻转”按钮的按下状态
+    renderToolbar();
     return;
   }
   if (act === 'del') {
@@ -3530,12 +3454,18 @@ function elementAction(act, id) {
   }
 }
 
+elToolbar.addEventListener('pointerdown', (e) => e.stopPropagation());
+elToolbar.addEventListener('click', (e) => {
+  const btn = e.target.closest('.tb-btn');
+  if (btn && !btn.disabled && selectedId) elementAction(btn.dataset.act, selectedId);
+});
+
 /* ---------- 24. 按钮入口 ---------- */
-$('#addTextSide').addEventListener('click', () => { setSidebar(false); addText(); });
-$('#titleBtn').addEventListener('click', () => { setSideTab('journal'); setSidebar(true); });
+$('#addTextTop').addEventListener('click', () => addText());
+$('#addTextSide').addEventListener('click', () => addText());
 $('#inspectorClose').addEventListener('click', () => select(null));
 
-// 电脑上属性面板可以收成一条，给贴纸让出地方；手机上没有这个按钮
+// 宽屏的属性面板可以收起：收起后画布自动变大（画布区域大小变了，fitPage 会重新算缩放）
 const INSPECTOR_KEY = 'littledays.inspectorCollapsed';
 function setInspectorCollapsed(collapsed) {
   document.body.classList.toggle('inspector-collapsed', collapsed);
@@ -3545,36 +3475,20 @@ function setInspectorCollapsed(collapsed) {
 }
 $('#inspectorCollapse').addEventListener('click', () => setInspectorCollapsed(true));
 $('#inspectorOpen').addEventListener('click', () => setInspectorCollapsed(false));
-$('#stripUnlock').addEventListener('click', () => elementAction('lock', selectedId));
-$('#stripDelete').addEventListener('click', () => elementAction('del', selectedId));
 setInspectorCollapsed((() => { try { return localStorage.getItem(INSPECTOR_KEY) === '1'; } catch (e) { return false; } })());
 
-/* ---------- 49. 书口索引 ----------
-   左页分成 贴纸 / 画布 / 工具 / 手账 四块，一次只显示一块；记住上次停在哪一块。 */
+/* ---------- 49. 界面美化：侧边栏标签、文字按钮 ----------
+   侧边栏分成 画布 / 贴纸 / 工具 / 手账 四个标签，一次只显示一块；记住上次停在哪个标签。 */
 const SIDE_TAB_KEY = 'littledays.sidetab';
 function setSideTab(tab) {
   document.querySelectorAll('#sideTabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
   document.querySelectorAll('#sidebar [data-panel]').forEach((s) => { s.hidden = s.dataset.panel !== tab; });
+  $('#sidebar').scrollTop = 0;
   try { localStorage.setItem(SIDE_TAB_KEY, tab); } catch (e) { /* 存不了也没关系 */ }
 }
-document.querySelectorAll('#sideTabs [data-tab]').forEach((b) => b.addEventListener('click', () => {
-  // 手机：点正开着的那个索引 = 收起面板
-  const same = b.getAttribute('aria-selected') === 'true' && document.body.classList.contains('sidebar-open');
-  setSideTab(b.dataset.tab);
-  if (isNarrow() && same) dismissSidebar(); else setSidebar(true);
-}));
+document.querySelectorAll('#sideTabs [data-tab]').forEach((b) => b.addEventListener('click', () => setSideTab(b.dataset.tab)));
 setSideTab((() => { try { return localStorage.getItem(SIDE_TAB_KEY); } catch (e) { return null; } })() || 'stickers');
-
-// 手机顶栏的“…”菜单：清空、音乐、个人中心、缩放。点里面的按钮（缩放除外）或点外面都会收起
-const moreBtn = $('#moreBtn'), moreMenu = $('#moreMenu');
-function toggleMore(open) {
-  moreMenu.classList.toggle('is-open', open);
-  moreBtn.setAttribute('aria-expanded', String(open));
-}
-moreBtn.addEventListener('click', () => toggleMore(!moreMenu.classList.contains('is-open')));
-moreMenu.addEventListener('click', (e) => { if (!e.target.closest('.zoom')) toggleMore(false); });
-document.addEventListener('pointerdown', (e) => { if (!moreMenu.contains(e.target) && !moreBtn.contains(e.target)) toggleMore(false); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggleMore(false); });
+$('#addTextMini').addEventListener('click', () => addText());
 
 /* ============================================================
    背景音乐：八音盒
@@ -3760,7 +3674,6 @@ function renderMusicPanel() {
   $('#musicToggle').setAttribute('aria-checked', String(m.on));
   $('#musicVol').value = m.vol;
   $('#musicVolOut').textContent = `${m.vol}%`;
-  paintRange($('#musicVol'));
   const box = $('#musicTracks');
   box.innerHTML = '';
   for (const [key, tr] of Object.entries(MUSIC_TRACKS)) {
@@ -3770,9 +3683,8 @@ function renderMusicPanel() {
     b.textContent = tr.label;
     b.setAttribute('aria-pressed', String(m.track === key));
     b.addEventListener('click', () => {
-      const now = musicSettings();               // 每次都要重新取：调过音量以后，画面板时的那个 m 已经是旧的
-      now.track = key;
-      now.on = true;                             // 选了曲目就直接开始播放
+      m.track = key;
+      m.on = true;                               // 选了曲目就直接开始播放
       Store.save(data);
       MusicBox.start(key);
       renderMusicPanel();
@@ -4081,14 +3993,14 @@ function paintAvatar(el) {
   const p = profile();
   if (p.avatar) {
     el.style.backgroundImage = `url("${p.avatar}")`;
-    setUserText(el, '');
+    el.textContent = '';
   } else {
     el.style.backgroundImage = '';
-    setUserText(el, Array.from((p.name || '我').trim() || '我')[0]);
+    el.textContent = Array.from((p.name || '我').trim() || '我')[0];
   }
 }
 function renderProfileButton() {
-  paintAvatar($('#profileFace'));
+  paintAvatar($('#profileBtn'));
   const p = profile();
   $('#profileBtn').title = p.name ? `${p.name} · 个人中心` : '个人中心';
 }
@@ -4132,7 +4044,7 @@ function renderProfileStats() {
   if (!Object.keys(counts).length) moodBox.append('还没有打过卡（在“工具”里的心情打卡）');
   for (const [k, n] of Object.entries(counts).sort((a, b) => b[1] - a[1])) {
     const s = document.createElement('span');
-    s.className = 'mood-n';
+    s.className = 'inline-flex items-center gap-1';
     s.innerHTML = `<span class="mood-dot" style="background:${MOODS[k].color}"></span>`;
     s.append(`${MOODS[k].label} ${n}`);
     moodBox.appendChild(s);
@@ -4152,9 +4064,7 @@ function renderProfileStats() {
     const img = new Image();
     img.src = svgDataUrl(STICKERS[kind].svg);
     img.alt = '';
-    const t = document.createElement('span');
-    setUserText(t, `${STICKERS[kind].label} ×${n}`);
-    s.append(img, t);
+    s.append(img, `${STICKERS[kind].label} ×${n}`);
     topBox.appendChild(s);
   }
 
@@ -4169,8 +4079,6 @@ function openProfile() {
   const p = profile();
   $('#profileName').value = p.name;
   $('#profileBio').value = p.bio;
-  fitUserFont($('#profileName'));
-  fitUserFont($('#profileBio'));
   paintAvatar($('#profileAvatar'));
   renderProfileStats();
   profileModal.classList.remove('hidden');
@@ -4246,7 +4154,6 @@ $('#backupFile').addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   e.target.value = '';
   if (!file) return;
-  if (keepOriginal) { toast('之前的手账记录还没存好，现在不能导入备份'); return; }
   let backup;
   try {
     backup = JSON.parse(await file.text());
@@ -4272,19 +4179,5 @@ $('#backupFile').addEventListener('change', async (e) => {
 renderProfileButton();
 
 /* ---------- 启动（放在最后：上面所有函数和常量都准备好之后再渲染） ---------- */
+appReady = true;
 renderAll();
-
-/* 生僻字的字体分片表有一百多条，等页面开好再读，不拖慢第一次打开；
-   读进来以后，页面上真的出现了哪些字，浏览器才去下载对应的那一片。 */
-window.addEventListener('load', () => {
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = 'css/ld-fonts-more.css';
-  link.onload = () => {
-    ldRanges = [...document.fonts].filter((f) => f.family.includes('LD Specimen'))
-      .flatMap((f) => f.unicodeRange.split(',').map((x) => x.trim().slice(2).split('-').map((h) => parseInt(h, 16))))
-      .map(([a, b]) => [a, b ?? a]);
-    document.querySelectorAll('.user-text').forEach(fitUserFont);
-  };
-  document.head.appendChild(link);
-});
